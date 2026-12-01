@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct SapphireApp: App {
-    @State private var lockState: LockStateMonitor
+    @State private var services: AppServices
     #if DEBUG
     @State private var lockScreenTest: LockScreenTest
     @State private var nowPlayingTest = NowPlayingTest()
@@ -10,19 +10,20 @@ struct SapphireApp: App {
     #endif
 
     init() {
-        let lockState = LockStateMonitor()
-        _lockState = State(initialValue: lockState)
+        let services = AppServices()
+        _services = State(initialValue: services)
         #if DEBUG
-        _lockScreenTest = State(initialValue: LockScreenTest(lockState: lockState))
+        _lockScreenTest = State(initialValue: LockScreenTest(lockState: services.lockState))
         #endif
     }
 
     var body: some Scene {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
-            MenuBarContent(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
+            MenuBarContent(lockScreen: services.lockScreen, lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest,
+                           desktopTest: desktopTest)
             #else
-            MenuBarContent()
+            MenuBarContent(lockScreen: services.lockScreen)
             #endif
         }
 

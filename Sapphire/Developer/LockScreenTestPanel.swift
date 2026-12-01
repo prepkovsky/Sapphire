@@ -28,11 +28,6 @@ final class LockScreenTestPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The panel is never key, so without this the first click would be swallowed instead of pressing the button.
-final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 /// Behind-window blur kept active even though the panel is never key: what frosted widgets would use.
 struct BlurBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {

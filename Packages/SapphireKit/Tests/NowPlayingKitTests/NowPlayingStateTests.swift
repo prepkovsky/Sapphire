@@ -1,0 +1,171 @@
+import Foundation
+import os
+import Testing
+@testable import NowPlayingKit
+
+struct SnapshotSmootherTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 1_000)
+
+    private func song(_ title: String = "Song", elapsed: TimeInterval? = 30, duration: TimeInterval? = 200,
+                      artwork: Data? = Data([1]), at offset: TimeInterval = 0, rate: Double = 1) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(title: title, artist: "Band", artworkData: artwork, duration: duration, elapsed: elapsed,
+                           sampledAt: start.addingTimeInterval(offset), playbackRate: rate, sourceBundleID: "app.zen-browser.zen")
+    }
+
+    @Test func fillsDroppedFieldsForTheSameTrack() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        let filled = smoother.receive(song(elapsed: nil, duration: nil, artwork: nil, at: 10))
+        #expect(filled?.duration == 200)
+        #expect(filled?.artworkData == Data([1]))
+        #expect(filled?.elapsed == 40)
+    }
+
+    @Test func keepsWhatThePlayerReports() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        let reported = smoother.receive(song(elapsed: 90, duration: 180, artwork: Data([2]), at: 10))
+        #expect(reported?.elapsed == 90)
+        #expect(reported?.duration == 180)
+        #expect(reported?.artworkData == Data([2]))
+    }
+
+    @Test func startsFreshOnANewTrack() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        let next = smoother.receive(song("Next", elapsed: nil, duration: nil, artwork: nil, at: 10))
+        #expect(next?.duration == nil)
+        #expect(next?.artworkData == nil)
+        #expect(next?.elapsed == nil)
+    }
+
+    @Test func showsTheSeekTargetUntilThePlayerReports() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        #expect(smoother.seeked(to: 120, at: start.addingTimeInterval(5))?.elapsed == 120)
+        // Zen reports nothing after a seek: count on from the target.
+        let after = smoother.receive(song(elapsed: nil, at: 8))
+        #expect(after?.elapsed == 123)
+    }
+
+    @Test func keepsSeeksInsideTheTrack() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        #expect(smoother.seeked(to: 500)?.elapsed == 200)
+        #expect(smoother.seeked(to: -5)?.elapsed == 0)
+    }
+
+    @Test func forgetsEverythingWhenNothingPlays() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song())
+        #expect(smoother.receive(nil) == nil)
+        #expect(smoother.seeked(to: 10) == nil)
+        #expect(smoother.receive(song(elapsed: nil, at: 10))?.elapsed == nil)
+    }
+}
+
+/// Stands in for the adapter: tests push snapshots and read back what was asked of it.
+final class FakeSource: NowPlayingSource {
+    private let continuations = OSAllocatedUnfairLock(initialState: [AsyncStream<NowPlayingSnapshot?>.Continuation]())
+    private let counts = OSAllocatedUnfairLock(initialState: (started: 0, running: 0))
+    let seeks = OSAllocatedUnfairLock(initialState: [TimeInterval]())
+    let commands = OSAllocatedUnfairLock(initialState: [PlaybackCommand]())
+
+    var started: Int { counts.withLock { $0.started } }
+    var running: Int { counts.withLock { $0.running } }
+
+    var updates: AsyncStream<NowPlayingSnapshot?> {
+        AsyncStream { continuation in
+            counts.withLock { $0.started += 1; $0.running += 1 }
+            continuations.withLock { $0.append(continuation) }
+            continuation.onTermination = { [counts] _ in counts.withLock { $0.running -= 1 } }
+        }
+    }
+
+    func emit(_ snapshot: NowPlayingSnapshot?) {
+        continuations.withLock { all in all.forEach { $0.yield(snapshot) } }
+    }
+
+    /// Ends every stream, as when the adapter process exits.
+    func finish() {
+        continuations.withLock { all in
+            all.forEach { $0.finish() }
+            all.removeAll()
+        }
+    }
+
+    func send(_ command: PlaybackCommand) async throws { commands.withLock { $0.append(command) } }
+    func seek(to position: TimeInterval) async throws { seeks.withLock { $0.append(position) } }
+}
+
+@MainActor
+struct NowPlayingStateTests {
+    private func eventually(_ condition: () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        Issue.record("Timed out waiting for a condition")
+    }
+
+    @Test func runsOneStreamWhileAnyWidgetUsesIt() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        #expect(source.started == 0)
+        state.beginUse()
+        state.beginUse()
+        await eventually { source.running == 1 }
+        #expect(source.started == 1)
+        state.endUse()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(source.running == 1)
+        state.endUse()
+        await eventually { source.running == 0 }
+    }
+
+    @Test func publishesSnapshotsAndArtwork() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        source.emit(NowPlayingSnapshot(title: "Song", elapsed: 10, playbackRate: 1))
+        await eventually { state.snapshot?.title == "Song" }
+        source.emit(nil)
+        await eventually { state.snapshot == nil }
+        state.shutDown()
+    }
+
+    @Test func seeksRelativeToNowAndShowsItAtOnce() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        source.emit(NowPlayingSnapshot(title: "Song", duration: 200, elapsed: 30, sampledAt: .now, playbackRate: 0))
+        await eventually { state.snapshot != nil }
+        await state.skip(by: 15)
+        #expect(source.seeks.withLock { $0 } == [45])
+        #expect(state.snapshot?.elapsed == 45)
+        state.shutDown()
+    }
+
+    @Test func passesCommandsOn() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        await state.send(.togglePlayPause)
+        #expect(source.commands.withLock { $0 } == [.togglePlayPause])
+    }
+
+    @Test func isUnavailableWithoutAnAdapter() {
+        let state = NowPlayingState(source: nil)
+        state.beginUse()
+        #expect(!state.isAvailable)
+        #expect(state.snapshot == nil)
+    }
+}
+
+struct OrphanedAdapterTests {
+    @Test func readsAProcesssArguments() throws {
+        let arguments = try #require(MediaRemoteAdapterSource.arguments(of: getpid()))
+        #expect(arguments == CommandLine.arguments)
+    }
+}

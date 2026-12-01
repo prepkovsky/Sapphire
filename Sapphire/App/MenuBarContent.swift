@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MenuBarContent: View {
+    @Bindable var lockScreen: LockScreenHost
     #if DEBUG
     let lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
@@ -10,6 +11,13 @@ struct MenuBarContent: View {
 
     var body: some View {
         Text("Sapphire \(Bundle.main.appVersion)")
+
+        Divider()
+
+        Toggle("Widgets on Lock Screen", isOn: $lockScreen.isEnabled)
+        if let problem = lockScreen.problem {
+            Text(problem)
+        }
 
         Divider()
 

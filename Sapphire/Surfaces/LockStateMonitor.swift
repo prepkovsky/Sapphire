@@ -5,7 +5,7 @@ import Observation
 @Observable
 final class LockStateMonitor {
     private(set) var isLocked: Bool
-    @ObservationIgnored var onChange: ((Bool) -> Void)?
+    @ObservationIgnored private var handlers: [(Bool) -> Void] = []
     @ObservationIgnored private var observer: DistributedNotificationObserver?
 
     init() {
@@ -15,10 +15,15 @@ final class LockStateMonitor {
         }
     }
 
+    /// Called on every lock and unlock, in the order the handlers were added.
+    func addHandler(_ handler: @escaping (Bool) -> Void) {
+        handlers.append(handler)
+    }
+
     private func setLocked(_ locked: Bool) {
         guard locked != isLocked else { return }
         isLocked = locked
-        onChange?(locked)
+        for handler in handlers { handler(locked) }
     }
 
     /// The state at launch, before any notification has arrived.

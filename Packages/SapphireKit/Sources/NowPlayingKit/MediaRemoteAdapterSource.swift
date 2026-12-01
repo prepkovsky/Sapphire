@@ -9,6 +9,8 @@ import OSLog
 public final class MediaRemoteAdapterSource: NowPlayingSource {
     public let frameworkURL: URL
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "MediaRemoteAdapter")
+    /// Every adapter process this source has started that hasn't finished yet.
+    private let running = OSAllocatedUnfairLock(initialState: [Process]())
 
     public init(frameworkURL: URL) {
         self.frameworkURL = frameworkURL
@@ -37,6 +39,14 @@ public final class MediaRemoteAdapterSource: NowPlayingSource {
 
     public func seek(to position: TimeInterval) async throws {
         try await runToCompletion(["seek", String(Int(max(0, position) * 1_000_000))])
+    }
+
+    /// Stops every adapter this source started, right away. For when Sapphire quits: there's no time left for tasks
+    /// to notice they were cancelled, and an adapter left behind keeps running on its own.
+    public func terminateRunningProcesses() {
+        for process in running.withLock({ $0 }) where process.isRunning {
+            process.terminate()
+        }
     }
 
     private var scriptURL: URL {
@@ -107,11 +117,16 @@ public final class MediaRemoteAdapterSource: NowPlayingSource {
         process.standardError = errors
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+                process.terminationHandler = { [running] finished in
+                    running.withLock { $0.removeAll { $0 === finished } }
+                    continuation.resume(returning: finished.terminationStatus)
+                }
+                running.withLock { $0.append(process) }
                 do {
                     try process.run()
                 } catch {
                     process.terminationHandler = nil
+                    running.withLock { $0.removeAll { $0 === process } }
                     // Nothing will ever write to the pipes, so close them or their readers would wait forever.
                     try? output?.fileHandleForWriting.close()
                     try? errors.fileHandleForWriting.close()

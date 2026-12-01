@@ -10,6 +10,7 @@
 		5A1F00000000000000000013 /* SapphireCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000011 /* SapphireCore */; };
 		5A1F00000000000000000014 /* NowPlayingKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000012 /* NowPlayingKit */; };
 		5A1F00000000000000000016 /* SkyLightBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000015 /* SkyLightBridge */; };
+		5A1F00000000000000000027 /* SapphireWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000026 /* SapphireWidgets */; };
 		5A1F00000000000000000022 /* MediaRemoteAdapter.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000001D /* MediaRemoteAdapter.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -78,6 +79,7 @@
 				5A1F00000000000000000013 /* SapphireCore in Frameworks */,
 				5A1F00000000000000000014 /* NowPlayingKit in Frameworks */,
 				5A1F00000000000000000016 /* SkyLightBridge in Frameworks */,
+				5A1F00000000000000000027 /* SapphireWidgets in Frameworks */,
 			);
 		};
 		5A1F00000000000000000019 /* Frameworks */ = {
@@ -139,6 +141,7 @@
 				5A1F00000000000000000011 /* SapphireCore */,
 				5A1F00000000000000000012 /* NowPlayingKit */,
 				5A1F00000000000000000015 /* SkyLightBridge */,
+				5A1F00000000000000000026 /* SapphireWidgets */,
 			);
 			productName = Sapphire;
 			productReference = 5A1F00000000000000000004 /* Sapphire.app */;
@@ -546,6 +549,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5A1F00000000000000000010 /* XCLocalSwiftPackageReference "Packages/SapphireKit" */;
 			productName = SkyLightBridge;
+		};
+		5A1F00000000000000000026 /* SapphireWidgets */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1F00000000000000000010 /* XCLocalSwiftPackageReference "Packages/SapphireKit" */;
+			productName = SapphireWidgets;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
