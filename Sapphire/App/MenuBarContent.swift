@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct MenuBarContent: View {
+    #if DEBUG
+    let lockScreenTest: LockScreenTest
+    #endif
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -14,6 +17,10 @@ struct MenuBarContent: View {
             NSApp.activate()
         }
         .keyboardShortcut(",")
+
+        #if DEBUG
+        DeveloperMenu(lockScreenTest: lockScreenTest)
+        #endif
 
         Divider()
 

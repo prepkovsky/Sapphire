@@ -7,10 +7,12 @@ let package = Package(
     products: [
         .library(name: "SapphireCore", targets: ["SapphireCore"]),
         .library(name: "NowPlayingKit", targets: ["NowPlayingKit"]),
+        .library(name: "SkyLightBridge", targets: ["SkyLightBridge"]),
     ],
     targets: [
         .target(name: "SapphireCore"),
         .target(name: "NowPlayingKit"),
+        .target(name: "SkyLightBridge"),
         .testTarget(name: "NowPlayingKitTests", dependencies: ["NowPlayingKit"]),
     ]
 )

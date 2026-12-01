@@ -26,12 +26,16 @@ swift test --package-path Packages/SapphireKit
 ```
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar
+├── Surfaces/             Lock-screen and desktop hosting: LockStateMonitor, notification observers
 ├── Settings/             Settings window
+├── Developer/            Debug-only test tools (the lock screen test); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
 ├── Sources/SapphireCore  Shared models (surfaces, privacy levels, later themes and layouts)
 ├── Sources/NowPlayingKit Now-playing sources and the track model
+├── Sources/SkyLightBridge Private SkyLight calls for the lock screen (runtime-loaded, fail-soft)
 └── Tests/                Unit tests, one target per module
+docs/                     Developer docs; spike results in docs/spikes.md
 ```
 
 - `Sapphire/` is an Xcode **synchronized folder**: new files and folders inside it are picked up automatically. Don't edit `project.pbxproj` to add source files.

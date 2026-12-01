@@ -35,7 +35,9 @@ swift test --package-path Packages/SapphireKit
 Sapphire/               The app: entry point, menu bar, settings
 Packages/SapphireKit/   Local Swift package with the app's modules
 ├── SapphireCore        Shared models
-└── NowPlayingKit       Now-playing sources and the track model
+├── NowPlayingKit       Now-playing sources and the track model
+└── SkyLightBridge      Private SkyLight calls that put widgets on the lock screen
+docs/                   Developer docs and spike results
 ```
 
 ## License

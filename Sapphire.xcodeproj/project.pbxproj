@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5A1F00000000000000000013 /* SapphireCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000011 /* SapphireCore */; };
 		5A1F00000000000000000014 /* NowPlayingKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000012 /* NowPlayingKit */; };
+		5A1F00000000000000000016 /* SkyLightBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000015 /* SkyLightBridge */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 			files = (
 				5A1F00000000000000000013 /* SapphireCore in Frameworks */,
 				5A1F00000000000000000014 /* NowPlayingKit in Frameworks */,
+				5A1F00000000000000000016 /* SkyLightBridge in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -70,6 +72,7 @@
 			packageProductDependencies = (
 				5A1F00000000000000000011 /* SapphireCore */,
 				5A1F00000000000000000012 /* NowPlayingKit */,
+				5A1F00000000000000000015 /* SkyLightBridge */,
 			);
 			productName = Sapphire;
 			productReference = 5A1F00000000000000000004 /* Sapphire.app */;
@@ -351,6 +354,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5A1F00000000000000000010 /* XCLocalSwiftPackageReference "Packages/SapphireKit" */;
 			productName = NowPlayingKit;
+		};
+		5A1F00000000000000000015 /* SkyLightBridge */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1F00000000000000000010 /* XCLocalSwiftPackageReference "Packages/SapphireKit" */;
+			productName = SkyLightBridge;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
