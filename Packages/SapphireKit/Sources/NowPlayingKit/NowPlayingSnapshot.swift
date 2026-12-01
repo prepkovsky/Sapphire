@@ -1,0 +1,53 @@
+import Foundation
+
+/// What's playing right now, as reported by a `NowPlayingSource`.
+public struct NowPlayingSnapshot: Equatable, Sendable {
+    public var title: String
+    public var artist: String?
+    public var album: String?
+    public var artworkData: Data?
+    public var duration: TimeInterval?
+    public var elapsed: TimeInterval?
+    /// When `elapsed` was measured. Sources only report position changes, so the UI extrapolates from here.
+    public var sampledAt: Date
+    /// 0 when paused, 1 at normal speed.
+    public var playbackRate: Double
+    /// The app that's playing, such as `com.spotify.client` or `com.google.Chrome`.
+    public var sourceBundleID: String?
+    public var supportedCommands: Set<PlaybackCommand>
+
+    public init(
+        title: String,
+        artist: String? = nil,
+        album: String? = nil,
+        artworkData: Data? = nil,
+        duration: TimeInterval? = nil,
+        elapsed: TimeInterval? = nil,
+        sampledAt: Date = .now,
+        playbackRate: Double = 0,
+        sourceBundleID: String? = nil,
+        supportedCommands: Set<PlaybackCommand> = []
+    ) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.artworkData = artworkData
+        self.duration = duration
+        self.elapsed = elapsed
+        self.sampledAt = sampledAt
+        self.playbackRate = playbackRate
+        self.sourceBundleID = sourceBundleID
+        self.supportedCommands = supportedCommands
+    }
+
+    public var isPlaying: Bool { playbackRate > 0 }
+
+    /// The playback position at `date`, extrapolated from the last sample so nothing has to poll.
+    /// Kept within `0...duration`; open-ended when there's no duration (live streams).
+    public func elapsed(at date: Date) -> TimeInterval? {
+        guard let elapsed else { return nil }
+        let position = max(0, elapsed + date.timeIntervalSince(sampledAt) * playbackRate)
+        guard let duration, duration > 0 else { return position }
+        return min(position, duration)
+    }
+}
