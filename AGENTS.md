@@ -31,7 +31,7 @@ Sapphire/                 App target
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
-├── Sources/SapphireCore  Shared models (surfaces, privacy levels, later themes and layouts)
+├── Sources/SapphireCore  Shared models: surfaces, privacy levels, the widget grid and layouts.json; later themes
 ├── Sources/NowPlayingKit Now-playing sources and the track model
 ├── Sources/SkyLightBridge Private SkyLight calls for the lock screen (runtime-loaded, fail-soft)
 └── Tests/                Unit tests, one target per module

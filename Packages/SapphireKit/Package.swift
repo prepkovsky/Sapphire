@@ -13,6 +13,7 @@ let package = Package(
         .target(name: "SapphireCore"),
         .target(name: "NowPlayingKit"),
         .target(name: "SkyLightBridge"),
+        .testTarget(name: "SapphireCoreTests", dependencies: ["SapphireCore"]),
         .testTarget(name: "NowPlayingKitTests", dependencies: ["NowPlayingKit"]),
     ]
 )
