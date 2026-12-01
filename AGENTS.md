@@ -28,7 +28,7 @@ Sapphire/                 App target
 ├── App/                  Entry point, menu bar
 ├── Surfaces/             Lock-screen and desktop hosting: LockStateMonitor, notification observers
 ├── Settings/             Settings window
-├── Developer/            Debug-only test tools (lock screen and now playing tests); wrapped in #if DEBUG
+├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
 ├── Sources/SapphireCore  Shared models (surfaces, privacy levels, later themes and layouts)

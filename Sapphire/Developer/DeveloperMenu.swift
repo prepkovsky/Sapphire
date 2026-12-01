@@ -4,6 +4,7 @@ import SwiftUI
 struct DeveloperMenu: View {
     @Bindable var lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
+    @Bindable var desktopTest: DesktopTest
 
     var body: some View {
         Menu("Developer") {
@@ -20,6 +21,9 @@ struct DeveloperMenu: View {
             Button("Now Playing Test…") {
                 nowPlayingTest.showWindow()
             }
+            Divider()
+            Toggle("Desktop Test", isOn: $desktopTest.isEnabled)
+            Text(desktopTest.summary)
         }
     }
 }

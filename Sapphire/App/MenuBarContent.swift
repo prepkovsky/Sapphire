@@ -4,6 +4,7 @@ struct MenuBarContent: View {
     #if DEBUG
     let lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
+    let desktopTest: DesktopTest
     #endif
     @Environment(\.openSettings) private var openSettings
 
@@ -20,7 +21,7 @@ struct MenuBarContent: View {
         .keyboardShortcut(",")
 
         #if DEBUG
-        DeveloperMenu(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest)
+        DeveloperMenu(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
         #endif
 
         Divider()

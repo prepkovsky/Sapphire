@@ -77,6 +77,27 @@ log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsk
 /usr/bin/log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsky.sapphire"'
 ```
 
+## Spike W: widgets on the desktop
+
+**Result: works, with one layer. Go.** · 2026-12-01 · macOS 27.2.1 · 14-inch MacBook, built-in display · Debug build
+
+**How it works:** `DesktopTest` puts borderless `NSPanel`s that never become key on every display, with `[.canJoinAllSpaces, .stationary, .ignoresCycle]`. On macOS 27 the wallpaper (drawn by WindowManager) is at window level −2147483624, the desktop level is one above it, and Finder's desktop icons are at the desktop icon level, −2147483603. One panel sits at the desktop level, behind the icons, and one just above the icons.
+
+| Check | Result |
+|---|---|
+| Clicks on a panel behind Finder's icons | ❌ never arrive: Finder's icon layer covers the whole desktop and takes them |
+| Clicks on a panel just above Finder's icons | ✅ |
+| Full-screen apps | ✅ cover the panels, which don't get in the way |
+| On every Space | ✅ on the Space being shown after each of 8 switches (logged); the frosted background goes dark for a moment during the switch |
+| Mission Control | ✅ the panels stay where they are |
+| Show Desktop | ✅ the panels don't move while windows slide away |
+| Stage Manager | ⏳ not tested; not used on the test Mac |
+| Multiple displays | ⏳ needs a second display |
+
+**Decision:** desktop widgets go just above Finder's icons and behind every app window. There's no layer to choose, and a widget covers any desktop icon under it. Widgets floating above app windows aren't planned.
+
+**Run it again:** build the Debug configuration, turn on ✨ → Developer → Desktop Test, and move windows aside to see the panels at the top left. Switching Spaces is logged, with whether each panel is on the Space being shown.
+
 ## Spike B: full-screen artwork on the lock screen
 
 **Result: possible, but dropped.** · 2026-12-01 · macOS 27.2.1 · 14-inch MacBook, built-in display · Debug build

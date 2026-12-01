@@ -6,6 +6,7 @@ struct SapphireApp: App {
     #if DEBUG
     @State private var lockScreenTest: LockScreenTest
     @State private var nowPlayingTest = NowPlayingTest()
+    @State private var desktopTest = DesktopTest()
     #endif
 
     init() {
@@ -19,7 +20,7 @@ struct SapphireApp: App {
     var body: some Scene {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
-            MenuBarContent(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest)
+            MenuBarContent(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
             #else
             MenuBarContent()
             #endif
