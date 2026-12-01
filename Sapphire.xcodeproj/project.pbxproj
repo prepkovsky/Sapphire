@@ -10,16 +10,63 @@
 		5A1F00000000000000000013 /* SapphireCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000011 /* SapphireCore */; };
 		5A1F00000000000000000014 /* NowPlayingKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000012 /* NowPlayingKit */; };
 		5A1F00000000000000000016 /* SkyLightBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000015 /* SkyLightBridge */; };
+		5A1F00000000000000000022 /* MediaRemoteAdapter.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000001D /* MediaRemoteAdapter.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5A1F00000000000000000024 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A1F00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A1F00000000000000000017;
+			remoteInfo = MediaRemoteAdapter;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5A1F00000000000000000023 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				5A1F00000000000000000022 /* MediaRemoteAdapter.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5A1F00000000000000000004 /* Sapphire.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sapphire.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1F0000000000000000001D /* MediaRemoteAdapter.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MediaRemoteAdapter.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5A1F0000000000000000001F /* Exceptions for "Vendor/mediaremote-adapter" folder in "MediaRemoteAdapter" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				README.md,
+				src/test/main.m,
+				src/test/NowPlayingTest.h,
+				src/test/NowPlayingTest.m,
+			);
+			target = 5A1F00000000000000000017 /* MediaRemoteAdapter */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5A1F00000000000000000005 /* Sapphire */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sapphire;
+			sourceTree = "<group>";
+		};
+		5A1F0000000000000000001E /* Vendor/mediaremote-adapter */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A1F0000000000000000001F /* Exceptions for "Vendor/mediaremote-adapter" folder in "MediaRemoteAdapter" target */,
+			);
+			path = "Vendor/mediaremote-adapter";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -33,6 +80,11 @@
 				5A1F00000000000000000016 /* SkyLightBridge in Frameworks */,
 			);
 		};
+		5A1F00000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -40,6 +92,7 @@
 			isa = PBXGroup;
 			children = (
 				5A1F00000000000000000005 /* Sapphire */,
+				5A1F0000000000000000001E /* Vendor/mediaremote-adapter */,
 				5A1F00000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -48,11 +101,20 @@
 			isa = PBXGroup;
 			children = (
 				5A1F00000000000000000004 /* Sapphire.app */,
+				5A1F0000000000000000001D /* MediaRemoteAdapter.framework */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		5A1F0000000000000000001B /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			files = (
+			);
+		};
+/* End PBXHeadersBuildPhase section */
 
 /* Begin PBXNativeTarget section */
 		5A1F00000000000000000006 /* Sapphire */ = {
@@ -62,8 +124,12 @@
 				5A1F00000000000000000007 /* Sources */,
 				5A1F00000000000000000008 /* Frameworks */,
 				5A1F00000000000000000009 /* Resources */,
+				5A1F00000000000000000023 /* Embed Frameworks */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				5A1F00000000000000000025 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5A1F00000000000000000005 /* Sapphire */,
@@ -78,6 +144,27 @@
 			productReference = 5A1F00000000000000000004 /* Sapphire.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5A1F00000000000000000017 /* MediaRemoteAdapter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A1F0000000000000000001C /* Build configuration list for PBXNativeTarget "MediaRemoteAdapter" */;
+			buildPhases = (
+				5A1F0000000000000000001B /* Headers */,
+				5A1F00000000000000000018 /* Sources */,
+				5A1F00000000000000000019 /* Frameworks */,
+				5A1F0000000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A1F0000000000000000001E /* Vendor/mediaremote-adapter */,
+			);
+			name = MediaRemoteAdapter;
+			productName = MediaRemoteAdapter;
+			productReference = 5A1F0000000000000000001D /* MediaRemoteAdapter.framework */;
+			productType = "com.apple.product-type.framework";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -89,6 +176,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					5A1F00000000000000000006 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					5A1F00000000000000000017 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -111,12 +201,18 @@
 			projectRoot = "";
 			targets = (
 				5A1F00000000000000000006 /* Sapphire */,
+				5A1F00000000000000000017 /* MediaRemoteAdapter */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5A1F00000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		5A1F0000000000000000001A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -129,7 +225,20 @@
 			files = (
 			);
 		};
+		5A1F00000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5A1F00000000000000000025 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A1F00000000000000000017 /* MediaRemoteAdapter */;
+			targetProxy = 5A1F00000000000000000024 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5A1F0000000000000000000B /* Debug configuration for PBXProject "Sapphire" */ = {
@@ -316,6 +425,76 @@
 			};
 			name = Release;
 		};
+		5A1F00000000000000000020 /* Debug configuration for PBXNativeTarget "MediaRemoteAdapter" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = NO;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				ENABLE_MODULE_VERIFIER = NO;
+				GCC_SYMBOLS_PRIVATE_EXTERN = NO;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/Vendor/mediaremote-adapter/include",
+					"$(SRCROOT)/Vendor/mediaremote-adapter/src",
+				);
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2025 Jonas van den Berg and contributors. BSD 3-Clause License.";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Foundation,
+					"-framework",
+					AppKit,
+					"-framework",
+					UniformTypeIdentifiers,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.patrikrepkovsky.sapphire.MediaRemoteAdapter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5A1F00000000000000000021 /* Release configuration for PBXNativeTarget "MediaRemoteAdapter" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = NO;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				ENABLE_MODULE_VERIFIER = NO;
+				GCC_SYMBOLS_PRIVATE_EXTERN = NO;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/Vendor/mediaremote-adapter/include",
+					"$(SRCROOT)/Vendor/mediaremote-adapter/src",
+				);
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2025 Jonas van den Berg and contributors. BSD 3-Clause License.";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Foundation,
+					"-framework",
+					AppKit,
+					"-framework",
+					UniformTypeIdentifiers,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.patrikrepkovsky.sapphire.MediaRemoteAdapter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -332,6 +511,14 @@
 			buildConfigurations = (
 				5A1F0000000000000000000E /* Debug configuration for PBXNativeTarget "Sapphire" */,
 				5A1F0000000000000000000F /* Release configuration for PBXNativeTarget "Sapphire" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		5A1F0000000000000000001C /* Build configuration list for PBXNativeTarget "MediaRemoteAdapter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1F00000000000000000020 /* Debug configuration for PBXNativeTarget "MediaRemoteAdapter" */,
+				5A1F00000000000000000021 /* Release configuration for PBXNativeTarget "MediaRemoteAdapter" */,
 			);
 			defaultConfigurationName = Release;
 		};

@@ -28,13 +28,14 @@ Sapphire/                 App target
 ├── App/                  Entry point, menu bar
 ├── Surfaces/             Lock-screen and desktop hosting: LockStateMonitor, notification observers
 ├── Settings/             Settings window
-├── Developer/            Debug-only test tools (the lock screen test); wrapped in #if DEBUG
+├── Developer/            Debug-only test tools (lock screen and now playing tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
 ├── Sources/SapphireCore  Shared models (surfaces, privacy levels, later themes and layouts)
 ├── Sources/NowPlayingKit Now-playing sources and the track model
 ├── Sources/SkyLightBridge Private SkyLight calls for the lock screen (runtime-loaded, fail-soft)
 └── Tests/                Unit tests, one target per module
+Vendor/mediaremote-adapter/ Upstream adapter source, unchanged; built by the MediaRemoteAdapter target
 docs/                     Developer docs; spike results in docs/spikes.md
 ```
 
@@ -45,6 +46,7 @@ docs/                     Developer docs; spike results in docs/spikes.md
 ## Rules that keep the app safe
 
 - **Private APIs stay in their own module.** SkyLight (lock screen) goes in `SkyLightBridge`, MediaRemote (now playing) in `NowPlayingKit`. Load symbols at runtime and fail soft: if something is missing, turn the feature off and say so. Never crash.
+- **Never link or load `MediaRemoteAdapter.framework` in the app.** It's only embedded, for `/usr/bin/perl` to load: it runs setup code on load and exits its process if MediaRemote is unavailable.
 - **Never get in the way of unlocking.** Lock-screen windows never become key or take focus, never cover the password field, avatar or system clock, and never show alerts or dialogs while the screen is locked.
 - **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
 - **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). Stop work when the display sleeps.

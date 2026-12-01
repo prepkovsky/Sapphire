@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarContent: View {
     #if DEBUG
     let lockScreenTest: LockScreenTest
+    let nowPlayingTest: NowPlayingTest
     #endif
     @Environment(\.openSettings) private var openSettings
 
@@ -19,7 +20,7 @@ struct MenuBarContent: View {
         .keyboardShortcut(",")
 
         #if DEBUG
-        DeveloperMenu(lockScreenTest: lockScreenTest)
+        DeveloperMenu(lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest)
         #endif
 
         Divider()

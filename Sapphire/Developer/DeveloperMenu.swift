@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DeveloperMenu: View {
     @Bindable var lockScreenTest: LockScreenTest
+    let nowPlayingTest: NowPlayingTest
 
     var body: some View {
         Menu("Developer") {
@@ -14,6 +15,10 @@ struct DeveloperMenu: View {
             Divider()
             Button("Crash in 20 Seconds") {
                 lockScreenTest.crashSoon()
+            }
+            Divider()
+            Button("Now Playing Test…") {
+                nowPlayingTest.showWindow()
             }
         }
     }

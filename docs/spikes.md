@@ -34,3 +34,45 @@ Short experiments that prove or rule out the risky parts of Sapphire before anyt
 ```sh
 log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsky.sapphire"'
 ```
+
+## Spike A: reading what's playing
+
+**Result: works. Go.** · 2026-12-01 · macOS 27.2.1 · Debug build, signed to run locally, Hardened Runtime
+
+**How it works:** `MediaRemoteAdapterSource` (in `NowPlayingKit`) runs `/usr/bin/perl` with the bundled [mediaremote-adapter](../Vendor/mediaremote-adapter/README.md) script, which loads `MediaRemoteAdapter.framework` and streams one JSON line per change. Apple lets perl use MediaRemote because it's a platform binary. The framework is embedded in the app but never linked, so it never loads into Sapphire. `AdapterState` folds the lines into a `NowPlayingSnapshot`.
+
+**Checked so far:**
+- The embedded framework loads in perl, and `get` and `test` both work on macOS 27.2.1.
+- `test` passes whatever `__CFBundleIdentifier` perl inherits (Terminal's, Sapphire's or none), so launching it from the app makes no difference.
+- Cancelling the stream stops the perl process. If the adapter dies, the stream finishes and the exit status is logged.
+- Netflix in Safari reports through `com.apple.WebKit.GPU` with `com.apple.Safari` as the parent app. It sends the title "Netflix", an empty artist and album, no position or duration, and only Play and Pause.
+- Spotify sends everything the widget needs: title, artist, album, artwork, duration, position with a timestamp, and track number. It also offers TogglePlayPause, fast-forward and rewind, and SeekToPlaybackPosition. While paused it leaves out `playbackRate`, so `playing` is what decides; `AdapterState` already handles that.
+- The adapter follows whichever app macOS treats as now playing. Switching between Spotify and Netflix moved the snapshot over within about a second each time.
+- Netflix sends artwork but no position or duration, so the widget can't show progress for it.
+- Buttons for commands a player doesn't offer are disabled, and the adapter refuses to send them. Netflix and YouTube offer no next or previous, which matches what Control Center's Now Playing shows for them.
+- Zen reports as itself (`app.zen-browser.zen`), with no parent app; Safari reports through `com.apple.WebKit.GPU`. YouTube in Zen is unsteady: duration and position appear and vanish every second or two, and the artwork dropped out after a few seconds and didn't come back, possibly when an ad ended. After every seek, in either direction, Zen stops reporting position and duration until the next pause or play. YouTube in Safari keeps its position after seeking, so this is Zen's problem, not YouTube's. **For M1:** while the track stays the same, keep the last duration and artwork instead of flickering. After our own seek, show the target position until the player reports one, and keep the seek buttons enabled meanwhile.
+- Updates are cheap: a play or pause costs one or two lines, and nothing arrives while nothing changes.
+- **For M1:** quitting or killing Sapphire leaves its perl process running, adopted by launchd, until the next change in what's playing makes its write fail. Stop the adapter when the app quits, and clear out orphans from earlier runs at launch.
+- **Bug found and fixed:** reading the adapter's stdout and stderr with `FileHandle.bytes` deadlocked as soon as artwork filled the 64 KB pipe, because those reads block and one silent pipe stalled the other. `FileHandle.chunks` (in `LineReader.swift`) uses `readabilityHandler` instead. Don't go back to `bytes.lines` for pipes.
+
+| Player | Title, artist, album | Artwork | Position and duration | Play/pause | Next/previous | Seek |
+|---|---|---|---|---|---|---|
+| Spotify | ✅ all three | ✅ 37 KB | ✅ matches the player | ✅ | ⏳ offered, not tried | ✅ ±15 s |
+| Music | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| YouTube in Safari | ✅ | ✅ 250 KB | ✅ duration drops out for a second now and then | ✅ | ❌ offers skip forward and back instead | ✅ ±15 s, position stays |
+| YouTube in Chrome | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| YouTube in Arc | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| YouTube in Zen (Firefox engine) | ✅ | ⚠️ 41 KB, then dropped out | ⚠️ comes and goes | ✅ | ❌ not offered | ⚠️ works, then the position is gone |
+| Netflix in Safari | title only | ✅ 19 KB | ❌ none | ✅ | ❌ not offered | ❌ not offered |
+| TV app | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| Podcasts | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| VLC | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| IINA | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**Not tested yet:** Music, the TV app, Podcasts, VLC, IINA, Chrome, Arc; Spotify's next and previous. None of these block M1: they all go through the same adapter, and the AppleScript fallback covers Spotify and Music if it ever breaks.
+
+**Run it again:** build the Debug configuration, open ✨ → Developer → Now Playing Test…, and play something in each app. The window shows what arrives and has the controls. It listens only while it's open. The log records which fields each player sends (names only, no titles) and the result of every command:
+
+```sh
+/usr/bin/log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsky.sapphire"'
+```
