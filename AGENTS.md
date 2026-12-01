@@ -1,0 +1,61 @@
+# Sapphire
+
+A free, open-source macOS menu bar app that puts customizable widgets on the lock screen and the desktop. Now Playing comes first; clock, weather, calendar, battery, system stats and more follow.
+
+## Stack
+
+- SwiftUI for views, AppKit for windows and the menu bar. macOS 14+ deployment target, built with Xcode 27. Guard newer APIs with `#available` (for example Liquid Glass on macOS 26).
+- **Swift 6** language mode. The app target uses **default MainActor isolation** and approachable concurrency (set in build settings). Package modules keep the Swift 6 defaults.
+- Menu bar agent (`LSUIElement`), **not sandboxed**, distributed outside the Mac App Store.
+- No third-party dependencies yet. The planned ones are `mediaremote-adapter`, `Sparkle` and `SkyLightWindow`. Don't add others without asking.
+
+## Build
+
+```sh
+xcodebuild -project Sapphire.xcodeproj -scheme Sapphire -configuration Debug build
+```
+
+Run the unit tests (Swift Testing):
+
+```sh
+swift test --package-path Packages/SapphireKit
+```
+
+## Project layout
+
+```
+Sapphire/                 App target
+├── App/                  Entry point, menu bar
+├── Settings/             Settings window
+└── Assets.xcassets
+Packages/SapphireKit/     Local Swift package: one library per module
+├── Sources/SapphireCore  Shared models (surfaces, privacy levels, later themes and layouts)
+├── Sources/NowPlayingKit Now-playing sources and the track model
+└── Tests/                Unit tests, one target per module
+```
+
+- `Sapphire/` is an Xcode **synchronized folder**: new files and folders inside it are picked up automatically. Don't edit `project.pbxproj` to add source files.
+- Only edit `project.pbxproj` for build settings or package changes, and keep edits minimal.
+- New modules go into `Packages/SapphireKit/Package.swift` as a new library and target. Link them to the app in the project's package products.
+
+## Rules that keep the app safe
+
+- **Private APIs stay in their own module.** SkyLight (lock screen) goes in `SkyLightBridge`, MediaRemote (now playing) in `NowPlayingKit`. Load symbols at runtime and fail soft: if something is missing, turn the feature off and say so. Never crash.
+- **Never get in the way of unlocking.** Lock-screen windows never become key or take focus, never cover the password field, avatar or system clock, and never show alerts or dialogs while the screen is locked.
+- **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
+- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). Stop work when the display sleeps.
+
+## Conventions
+
+- Match the existing code style. Keep comments sparse; explain *why*, not *what*.
+- `@Observable` models and services, injected through the SwiftUI environment.
+- Use Swift concurrency (`async/await`, `AsyncStream`) rather than completion handlers.
+- Unit test logic that doesn't need the system (models, coding, maths, layout) with Swift Testing in the package.
+- Don't use `@unchecked Sendable` or `nonisolated(unsafe)` to silence concurrency errors without explaining why it's safe.
+
+## Working in this repo
+
+- Work in small stages. Build after each change and make sure there are no new warnings.
+- If a requirement is unclear, ask before starting.
+- Commit or push only when asked.
+- For commit messages, use the `commit-message` skill if it's available, unless told otherwise. Without it: short imperative subject, blank line, brief body.
