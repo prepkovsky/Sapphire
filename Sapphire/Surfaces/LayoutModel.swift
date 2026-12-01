@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import OSLog
 import SapphireCore
@@ -12,6 +12,7 @@ final class LayoutModel {
     private(set) var isReadOnly = false
 
     @ObservationIgnored private let store: LayoutStore
+    @ObservationIgnored private var handlers: [(Surface) -> Void] = []
     private static let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "Layouts")
 
     init(store: LayoutStore = .standard) {
@@ -38,9 +39,37 @@ final class LayoutModel {
         }
     }
 
-    func update(_ surface: Surface, _ change: (inout GridLayout) -> Void) {
-        change(&document[surface])
+    /// Called after every change, with the surface that changed.
+    func addHandler(_ handler: @escaping (Surface) -> Void) {
+        handlers.append(handler)
+    }
+
+    /// Applies `change`, which returns whether it changed anything, then saves and tells the surfaces.
+    @discardableResult
+    func update(_ surface: Surface, _ change: (inout WidgetGrid) -> Bool) -> Bool {
+        var layout = document[surface]
+        guard change(&layout), layout != document[surface] else { return false }
+        document[surface] = layout
         save()
+        for handler in handlers { handler(surface) }
+        return true
+    }
+
+    /// The cells widgets can't use on the main display: on the lock screen, the ones under the clock and the login.
+    /// Widgets are placed with these in mind; other displays drop whatever doesn't fit when they show the layout.
+    func blockedCells(on surface: Surface) -> Set<GridPosition> {
+        grid(on: surface).blocked
+    }
+
+    /// The surface's grid on the main display, in its points, with the cells under the clock and login blocked.
+    func grid(on surface: Surface) -> (geometry: GridGeometry, blocked: Set<GridPosition>) {
+        let size = Self.mainScreenSize
+        let zones = surface == .lockScreen ? LockScreenSafeZones.rects(in: size) : []
+        return GridGeometry.forSurface(document[surface], in: size, safeZones: zones)
+    }
+
+    static var mainScreenSize: CGSize {
+        NSScreen.main?.frame.size ?? CGSize(width: 1470, height: 956)
     }
 
     private func save() {

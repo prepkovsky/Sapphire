@@ -3,7 +3,7 @@
 ///
 /// Blocked cells come from the screen the grid is shown on (see `GridGeometry.cells(intersecting:)`), so they're
 /// passed in rather than stored.
-public struct GridLayout: Hashable, Codable, Sendable {
+public struct WidgetGrid: Hashable, Codable, Sendable {
     public private(set) var columns: Int
     public private(set) var rows: Int
     public private(set) var widgets: [WidgetInstance]
@@ -31,12 +31,17 @@ public struct GridLayout: Hashable, Codable, Sendable {
         return taken.isDisjoint(with: WidgetInstance.cells(at: position, span: span))
     }
 
-    /// The first place `size` fits, going row by row from the top left.
-    public func firstFreePosition(for size: WidgetSize, blocked: Set<GridPosition> = []) -> GridPosition? {
+    /// The first place `size` fits, going row by row from the top left. `ignoring` treats a widget's cells as free,
+    /// for finding it a new place.
+    public func firstFreePosition(
+        for size: WidgetSize,
+        blocked: Set<GridPosition> = [],
+        ignoring id: WidgetInstance.ID? = nil
+    ) -> GridPosition? {
         for row in 0..<rows {
             for column in 0..<columns {
                 let position = GridPosition(column: column, row: row)
-                if canPlace(size, at: position, blocked: blocked) { return position }
+                if canPlace(size, at: position, blocked: blocked, ignoring: id) { return position }
             }
         }
         return nil
@@ -71,6 +76,21 @@ public struct GridLayout: Hashable, Codable, Sendable {
         return true
     }
 
+    /// Resizes a widget where it is if it fits there, or moves it to the first place it fits. Returns `false`,
+    /// and changes nothing, if it fits nowhere.
+    @discardableResult
+    public mutating func resizeOrMove(_ id: WidgetInstance.ID, to size: WidgetSize, blocked: Set<GridPosition> = []) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return false }
+        if canPlace(size, at: widgets[index].position, blocked: blocked, ignoring: id) {
+            widgets[index].size = size
+            return true
+        }
+        guard let position = firstFreePosition(for: size, blocked: blocked, ignoring: id) else { return false }
+        widgets[index].size = size
+        widgets[index].position = position
+        return true
+    }
+
     public mutating func setOptions(_ options: JSONValue, for id: WidgetInstance.ID) {
         guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
         widgets[index].options = options
@@ -88,14 +108,14 @@ public struct GridLayout: Hashable, Codable, Sendable {
 
     /// The same layout with only the widgets that still fit, in order. For a file edited by hand or written by a
     /// buggy build, or for a screen whose blocked cells have changed.
-    public func normalized(blocked: Set<GridPosition> = []) -> GridLayout {
-        var layout = GridLayout(columns: columns, rows: rows)
+    public func normalized(blocked: Set<GridPosition> = []) -> WidgetGrid {
+        var layout = WidgetGrid(columns: columns, rows: rows)
         for widget in widgets { layout.add(widget, blocked: blocked) }
         return layout
     }
 }
 
-extension GridLayout {
+extension WidgetGrid {
     private enum CodingKeys: String, CodingKey {
         case columns, rows, widgets
     }

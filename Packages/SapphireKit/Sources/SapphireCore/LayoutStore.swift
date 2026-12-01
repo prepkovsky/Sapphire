@@ -5,16 +5,16 @@ public struct LayoutDocument: Hashable, Codable, Sendable {
     public static let currentSchemaVersion = 1
 
     public var schemaVersion: Int
-    public var lockScreen: GridLayout
-    public var desktop: GridLayout
+    public var lockScreen: WidgetGrid
+    public var desktop: WidgetGrid
 
-    public init(lockScreen: GridLayout, desktop: GridLayout) {
+    public init(lockScreen: WidgetGrid, desktop: WidgetGrid) {
         schemaVersion = Self.currentSchemaVersion
         self.lockScreen = lockScreen
         self.desktop = desktop
     }
 
-    public subscript(surface: Surface) -> GridLayout {
+    public subscript(surface: Surface) -> WidgetGrid {
         get {
             switch surface {
             case .lockScreen: lockScreen

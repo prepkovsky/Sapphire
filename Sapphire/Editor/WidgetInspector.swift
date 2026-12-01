@@ -1,0 +1,125 @@
+import SapphireCore
+import SapphireWidgets
+import SwiftUI
+
+/// The editor's right-hand pane: the selected widget's settings, or the surface's when nothing is selected.
+struct WidgetInspector: View {
+    @Environment(LayoutModel.self) private var layouts
+    @Environment(LockScreenHost.self) private var lockScreen
+    @Bindable var editor: EditorModel
+
+    var body: some View {
+        if let id = editor.selection, let widget = layouts.widget(id, on: editor.surface) {
+            settings(for: widget)
+        } else {
+            surfaceSettings
+        }
+    }
+
+    private var surfaceSettings: some View {
+        @Bindable var lockScreen = lockScreen
+        return Form {
+            Section("Lock Screen") {
+                Toggle("Show widgets", isOn: $lockScreen.isEnabled)
+                LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+            }
+            Section {
+                Text("Select a widget to change it, or drag one in from the sidebar.")
+                    .foregroundStyle(.secondary)
+            }
+            if layouts.isReadOnly {
+                Section {
+                    Text("Your layout was saved by a newer version of Sapphire, so changes here won't be saved.")
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func settings(for widget: WidgetInstance) -> some View {
+        let kind = WidgetCatalog.kind(widget.kind)
+        Form {
+            Section {
+                Label(kind?.displayName ?? widget.kind, systemImage: kind?.symbol ?? "questionmark.square.dashed")
+                    .font(.headline)
+            }
+            if let kind, kind.sizes.count > 1 {
+                Section("Size") {
+                    Picker("Size", selection: Binding {
+                        layouts.widget(widget.id, on: editor.surface)?.size ?? widget.size
+                    } set: { size in
+                        let resized = layouts.resizeWidget(widget.id, to: size, on: editor.surface, movingIfNeeded: true)
+                        editor.notice = resized ? nil : "There's no room for a \(size.displayName.lowercased()) widget."
+                    }) {
+                        ForEach(kind.sizes, id: \.self) { size in
+                            Text(size.displayName).tag(size)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
+            options(for: widget)
+            Section {
+                Button("Remove Widget", role: .destructive) {
+                    layouts.removeWidget(widget.id, on: editor.surface)
+                    editor.selection = nil
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// Each widget's own settings.
+    @ViewBuilder
+    private func options(for widget: WidgetInstance) -> some View {
+        switch widget.kind {
+        case NowPlayingWidget.kind:
+            Section {
+                Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
+                    Text("Song and artwork").tag(PrivacyLevel.full)
+                    Text("Just “Playing”").tag(PrivacyLevel.redacted)
+                    Text("Nothing").tag(PrivacyLevel.hidden)
+                }
+                .pickerStyle(.radioGroup)
+            } header: {
+                Text("On the Lock Screen")
+            } footer: {
+                Text("Anyone at your Mac can see the lock screen. On the desktop, the widget always shows everything.")
+            }
+            Section {
+                Toggle("Lyrics", isOn: Binding {
+                    layouts.widget(widget.id, on: editor.surface).map(LayoutModel.showsLyrics) ?? false
+                } set: { shows in
+                    layouts.setShowsLyrics(shows, for: widget.id, on: editor.surface)
+                })
+                .disabled(widget.size == .small)
+            } footer: {
+                Text(widget.size == .small
+                     ? "Small widgets have no room for lyrics."
+                     : "Shows the line being sung. Lyrics come from LRCLIB (lrclib.net), which receives each new song's title, artist, album and length.")
+            }
+        case ClockWidget.kind:
+            Section {
+                Toggle("Show seconds", isOn: Binding {
+                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: ClockWidget.self).showsSeconds } ?? false
+                } set: { shows in
+                    layouts.updateOptions(of: widget.id, as: ClockWidget.self, on: editor.surface) { $0.showsSeconds = shows }
+                })
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func privacyBinding(for widget: WidgetInstance, default defaultPrivacy: PrivacyLevel) -> Binding<PrivacyLevel> {
+        Binding {
+            layouts.widget(widget.id, on: editor.surface)?.privacy ?? defaultPrivacy
+        } set: { privacy in
+            // The default is stored as `nil`, so the widget follows it if it ever changes.
+            layouts.setPrivacy(privacy == defaultPrivacy ? nil : privacy, for: widget.id, on: editor.surface)
+        }
+    }
+}

@@ -31,10 +31,10 @@ struct LayoutStoreTests {
     private var store: LayoutStore { LayoutStore(directory: directory) }
 
     private let document = LayoutDocument(
-        lockScreen: GridLayout(columns: 8, rows: 5, widgets: [
+        lockScreen: WidgetGrid(columns: 8, rows: 5, widgets: [
             WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 3, row: 3)),
         ]),
-        desktop: GridLayout(columns: 8, rows: 5)
+        desktop: WidgetGrid(columns: 8, rows: 5)
     )
 
     @Test func reportsAMissingFile() {
@@ -72,7 +72,7 @@ struct LayoutStoreTests {
     @Test func readsAndWritesEachSurface() {
         var copy = document
         #expect(copy[.lockScreen].widgets.count == 1)
-        copy[.desktop] = GridLayout(columns: 2, rows: 2)
+        copy[.desktop] = WidgetGrid(columns: 2, rows: 2)
         #expect(copy.desktop.columns == 2)
     }
 }

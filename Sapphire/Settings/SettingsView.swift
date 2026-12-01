@@ -2,6 +2,17 @@ import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
+        TabView {
+            WidgetsSettingsView()
+                .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
+            AboutSettingsView()
+                .tabItem { Label("About", systemImage: "info.circle") }
+        }
+    }
+}
+
+struct AboutSettingsView: View {
+    var body: some View {
         Form {
             Section {
                 LabeledContent("Version", value: Bundle.main.appVersion)
@@ -11,11 +22,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420)
+        .frame(width: 560)
         .fixedSize()
     }
-}
-
-#Preview {
-    SettingsView()
 }

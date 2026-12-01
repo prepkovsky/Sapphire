@@ -29,6 +29,9 @@ struct AdapterState {
     }
 
     /// `receivedAt` stands in for the sample time when the player doesn't report one.
+    /// MediaRemote's SeekToPlaybackPosition command.
+    static let seekToPlaybackPositionID = 24
+
     func snapshot(receivedAt: Date) -> NowPlayingSnapshot? {
         guard let title = string("title") else { return nil }
         let playing = payload["playing"] as? Bool ?? false
@@ -44,7 +47,8 @@ struct AdapterState {
             playbackRate: playing ? rate : 0,
             // Browsers play through a helper such as com.apple.WebKit.GPU; the parent is the app people know.
             sourceBundleID: string("parentApplicationBundleIdentifier") ?? string("bundleIdentifier"),
-            supportedCommands: Set(enabledCommandIDs.compactMap(PlaybackCommand.init(mediaRemoteID:)))
+            supportedCommands: Set(enabledCommandIDs.compactMap(PlaybackCommand.init(mediaRemoteID:))),
+            canSeek: enabledCommandIDs.contains(Self.seekToPlaybackPositionID)
         )
     }
 

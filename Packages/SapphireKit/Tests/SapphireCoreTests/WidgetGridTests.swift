@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SapphireCore
 
-struct GridLayoutTests {
+struct WidgetGridTests {
     private func widget(_ size: WidgetSize, at column: Int, _ row: Int, kind: String = "clock") -> WidgetInstance {
         WidgetInstance(kind: kind, size: size, position: GridPosition(column: column, row: row))
     }
@@ -22,7 +22,7 @@ struct GridLayoutTests {
     }
 
     @Test func staysInsideTheGrid() {
-        let layout = GridLayout(columns: 4, rows: 3)
+        let layout = WidgetGrid(columns: 4, rows: 3)
         #expect(layout.canPlace(.wide, at: GridPosition(column: 0, row: 2)))
         #expect(!layout.canPlace(.wide, at: GridPosition(column: 1, row: 0)))
         #expect(!layout.canPlace(.large, at: GridPosition(column: 0, row: 2)))
@@ -30,7 +30,7 @@ struct GridLayoutTests {
     }
 
     @Test func refusesOverlaps() {
-        var layout = GridLayout(columns: 4, rows: 3)
+        var layout = WidgetGrid(columns: 4, rows: 3)
         let addedLarge = layout.add(widget(.large, at: 0, 0))
         #expect(addedLarge)
         let addedOnTop = layout.add(widget(.small, at: 1, 1))
@@ -41,14 +41,14 @@ struct GridLayoutTests {
     }
 
     @Test func refusesBlockedCells() {
-        let layout = GridLayout(columns: 4, rows: 3)
+        let layout = WidgetGrid(columns: 4, rows: 3)
         let blocked: Set = [GridPosition(column: 2, row: 0)]
         #expect(!layout.canPlace(.wide, at: GridPosition(column: 0, row: 0), blocked: blocked))
         #expect(layout.canPlace(.medium, at: GridPosition(column: 0, row: 0), blocked: blocked))
     }
 
     @Test func refusesTheSameWidgetTwice() {
-        var layout = GridLayout(columns: 4, rows: 3)
+        var layout = WidgetGrid(columns: 4, rows: 3)
         let clock = widget(.small, at: 0, 0)
         layout.add(clock)
         var copy = clock
@@ -58,20 +58,20 @@ struct GridLayoutTests {
     }
 
     @Test func findsTheFirstFreeSpotRowByRow() {
-        let layout = GridLayout(columns: 4, rows: 3, widgets: [widget(.medium, at: 0, 0), widget(.small, at: 3, 0)])
+        let layout = WidgetGrid(columns: 4, rows: 3, widgets: [widget(.medium, at: 0, 0), widget(.small, at: 3, 0)])
         #expect(layout.firstFreePosition(for: .small) == GridPosition(column: 2, row: 0))
         #expect(layout.firstFreePosition(for: .medium) == GridPosition(column: 0, row: 1))
         #expect(layout.firstFreePosition(for: .small, blocked: [GridPosition(column: 2, row: 0)]) == GridPosition(column: 0, row: 1))
     }
 
     @Test func saysWhenNothingFits() {
-        let layout = GridLayout(columns: 2, rows: 1, widgets: [widget(.small, at: 0, 0)])
+        let layout = WidgetGrid(columns: 2, rows: 1, widgets: [widget(.small, at: 0, 0)])
         #expect(layout.firstFreePosition(for: .medium) == nil)
     }
 
     @Test func movesOnlyToFreeCells() {
         let large = widget(.large, at: 0, 0)
-        var layout = GridLayout(columns: 4, rows: 3, widgets: [large, widget(.small, at: 3, 2)])
+        var layout = WidgetGrid(columns: 4, rows: 3, widgets: [large, widget(.small, at: 3, 2)])
         // Overlapping its own old cells is fine.
         let movedOverItself = layout.move(large.id, to: GridPosition(column: 1, row: 0))
         #expect(movedOverItself)
@@ -82,7 +82,7 @@ struct GridLayoutTests {
 
     @Test func resizesFromTheTopLeft() {
         let clock = widget(.small, at: 2, 0)
-        var layout = GridLayout(columns: 4, rows: 3, widgets: [clock, widget(.small, at: 2, 1)])
+        var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock, widget(.small, at: 2, 1)])
         let grewToMedium = layout.resize(clock.id, to: .medium)
         #expect(grewToMedium)
         let grewToLarge = layout.resize(clock.id, to: .large)
@@ -93,9 +93,43 @@ struct GridLayoutTests {
         #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 0))
     }
 
+    @Test func growsInPlaceWhenThereIsRoom() {
+        let clock = widget(.small, at: 0, 0)
+        var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock])
+        let grew = layout.resizeOrMove(clock.id, to: .large)
+        #expect(grew)
+        #expect(layout.widgets.first?.position == GridPosition(column: 0, row: 0))
+        #expect(layout.widgets.first?.size == .large)
+    }
+
+    @Test func movesToGrowWhenBoxedIn() {
+        let clock = widget(.small, at: 0, 0)
+        var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock, widget(.small, at: 1, 0, kind: "date")])
+        let grew = layout.resizeOrMove(clock.id, to: .medium)
+        #expect(grew)
+        // Its own old cell counts as free when looking for room.
+        #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 0))
+        #expect(layout.widgets.first?.size == .medium)
+    }
+
+    @Test func staysAsItIsWhenNothingFits() {
+        let clock = widget(.small, at: 0, 0)
+        var layout = WidgetGrid(columns: 2, rows: 1, widgets: [clock, widget(.small, at: 1, 0, kind: "date")])
+        let grew = layout.resizeOrMove(clock.id, to: .medium)
+        #expect(!grew)
+        #expect(layout.widgets.first?.size == .small)
+    }
+
+    @Test func findsRoomIgnoringAWidget() {
+        let layout = WidgetGrid(columns: 2, rows: 1, widgets: [widget(.small, at: 0, 0)])
+        let id = layout.widgets[0].id
+        #expect(layout.firstFreePosition(for: .medium) == nil)
+        #expect(layout.firstFreePosition(for: .medium, ignoring: id) == GridPosition(column: 0, row: 0))
+    }
+
     @Test func changesOptionsPrivacyAndRemoves() {
         let clock = widget(.small, at: 0, 0)
-        var layout = GridLayout(columns: 2, rows: 2, widgets: [clock])
+        var layout = WidgetGrid(columns: 2, rows: 2, widgets: [clock])
         layout.setOptions(.object(["seconds": .bool(true)]), for: clock.id)
         layout.setPrivacy(.redacted, for: clock.id)
         #expect(layout.widgets.first?.options == .object(["seconds": .bool(true)]))
@@ -118,23 +152,23 @@ struct GridLayoutTests {
            "position": {"column": 0, "row": 1}, "options": {}}
         ]}
         """#
-        let layout = try JSONDecoder().decode(GridLayout.self, from: Data(json.utf8))
+        let layout = try JSONDecoder().decode(WidgetGrid.self, from: Data(json.utf8))
         #expect(layout.widgets.count == 3)
         let normalized = layout.normalized()
         #expect(normalized.widgets.map(\.kind) == ["clock"])
     }
 
     @Test func normalizingDropsWidgetsOnNewlyBlockedCells() {
-        let layout = GridLayout(columns: 3, rows: 1, widgets: [widget(.small, at: 0, 0), widget(.small, at: 1, 0, kind: "date")])
+        let layout = WidgetGrid(columns: 3, rows: 1, widgets: [widget(.small, at: 0, 0), widget(.small, at: 1, 0, kind: "date")])
         #expect(layout.normalized(blocked: [GridPosition(column: 1, row: 0)]).widgets.map(\.kind) == ["clock"])
     }
 
     @Test func roundTripsThroughJSON() throws {
-        let layout = GridLayout(columns: 5, rows: 4, widgets: [
+        let layout = WidgetGrid(columns: 5, rows: 4, widgets: [
             WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 1, row: 2),
                            options: .object(["controls": .bool(true)]), privacy: .redacted),
         ])
-        let decoded = try JSONDecoder().decode(GridLayout.self, from: JSONEncoder().encode(layout))
+        let decoded = try JSONDecoder().decode(WidgetGrid.self, from: JSONEncoder().encode(layout))
         #expect(decoded == layout)
     }
 }

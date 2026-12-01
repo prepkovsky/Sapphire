@@ -1,3 +1,5 @@
+import NowPlayingKit
+import SapphireWidgets
 import SwiftUI
 
 @main
@@ -20,15 +22,20 @@ struct SapphireApp: App {
     var body: some Scene {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
-            MenuBarContent(lockScreen: services.lockScreen, lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest,
-                           desktopTest: desktopTest)
+            MenuBarContent(lockScreen: services.lockScreen, editor: services.editor, lockScreenTest: lockScreenTest,
+                           nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
             #else
-            MenuBarContent(lockScreen: services.lockScreen)
+            MenuBarContent(lockScreen: services.lockScreen, editor: services.editor)
             #endif
         }
 
         Settings {
             SettingsView()
+                .environment(services.layouts)
+                .environment(services.lockScreen)
+                .environment(services.editor)
+                .environment(services.nowPlaying)
+                .environment(services.battery)
         }
     }
 }

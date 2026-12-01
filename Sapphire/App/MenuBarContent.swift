@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuBarContent: View {
     @Bindable var lockScreen: LockScreenHost
+    let editor: LayoutEditorWindow
     #if DEBUG
     let lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
@@ -17,6 +18,9 @@ struct MenuBarContent: View {
         Toggle("Widgets on Lock Screen", isOn: $lockScreen.isEnabled)
         if let problem = lockScreen.problem {
             Text(problem)
+        }
+        Button("Edit Widgets…") {
+            editor.show()
         }
 
         Divider()

@@ -25,6 +25,13 @@ struct WidgetCatalogTests {
         #expect(WidgetCatalog.kind("clock")?.defaultOptions == .object(["showsSeconds": .bool(false)]))
     }
 
+    @Test func nowPlayingOptionsLoadWhenOlderOrNewer() throws {
+        #expect(try JSONValue.emptyObject.decode(NowPlayingWidget.Options.self) == .init(showsLyrics: false))
+        #expect(try JSONValue.object(["showsLyrics": .bool(true), "fromTheFuture": .number(1)])
+            .decode(NowPlayingWidget.Options.self) == .init(showsLyrics: true))
+        #expect(try JSONValue(encoding: NowPlayingWidget.Options(showsLyrics: true)) == .object(["showsLyrics": .bool(true)]))
+    }
+
     @Test func hidesOnlyOnTheLockScreen() throws {
         let kind = try #require(WidgetCatalog.kind("nowPlaying"))
         var widget = WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 0, row: 0))

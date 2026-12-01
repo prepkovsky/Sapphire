@@ -23,7 +23,7 @@ public struct GridGeometry: Hashable, Sendable {
                          y: bounds.midY - Self.length(self.rows, cellSize, spacing) / 2)
     }
 
-    public init(bounds: CGRect, layout: GridLayout, preferredCellSize: CGFloat, spacing: CGFloat) {
+    public init(bounds: CGRect, layout: WidgetGrid, preferredCellSize: CGFloat, spacing: CGFloat) {
         self.init(bounds: bounds, columns: layout.columns, rows: layout.rows, preferredCellSize: preferredCellSize, spacing: spacing)
     }
 

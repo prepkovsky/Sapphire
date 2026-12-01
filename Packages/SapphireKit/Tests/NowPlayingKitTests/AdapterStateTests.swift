@@ -42,6 +42,12 @@ struct AdapterStateTests {
         #expect(snapshot.supportedCommands == [.play, .pause, .nextTrack])
     }
 
+    @Test func knowsWhetherThePlayerSeeks() throws {
+        #expect(try #require(try state(line(diff: false, spotify)).snapshot(receivedAt: receivedAt)).canSeek)
+        let netflix = try state(line(diff: false, #"{"title":"Netflix","playing":true,"supportedCommands":[{"id":0,"enabled":true}]}"#))
+        #expect(netflix.snapshot(receivedAt: receivedAt)?.canSeek == false)
+    }
+
     @Test func appliesDiffs() throws {
         let snapshot = try #require(try state(
             line(diff: false, spotify),

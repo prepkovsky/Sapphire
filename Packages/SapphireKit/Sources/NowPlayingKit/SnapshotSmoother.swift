@@ -40,4 +40,9 @@ extension NowPlayingSnapshot {
     func isSameTrack(as other: NowPlayingSnapshot) -> Bool {
         title == other.title && artist == other.artist && album == other.album && sourceBundleID == other.sourceBundleID
     }
+
+    /// The same song has the same lyrics whichever app plays it.
+    var lyricsKey: String {
+        [title, artist ?? "", album ?? ""].joined(separator: "\n")
+    }
 }

@@ -52,7 +52,7 @@ struct GridGeometryTests {
 
     @Test func takesItsSizeFromALayout() {
         let fromLayout = GridGeometry(bounds: CGRect(x: 0, y: 0, width: 1000, height: 600),
-                                      layout: GridLayout(columns: 4, rows: 3), preferredCellSize: 100, spacing: 10)
+                                      layout: WidgetGrid(columns: 4, rows: 3), preferredCellSize: 100, spacing: 10)
         #expect(fromLayout == geometry)
     }
 }

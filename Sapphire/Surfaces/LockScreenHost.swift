@@ -39,6 +39,9 @@ final class LockScreenHost {
         self.nowPlaying = nowPlaying
         self.battery = battery
         lockState.addHandler { [weak self] _ in self?.refresh() }
+        layouts.addHandler { [weak self] surface in
+            if surface == .lockScreen { self?.layoutChanged() }
+        }
         observeSystemEvents()
         // Ready before the first lock, so the widgets appear without delay.
         if isEnabled { prepareSpace() }

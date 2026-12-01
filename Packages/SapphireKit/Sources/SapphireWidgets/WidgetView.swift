@@ -11,10 +11,14 @@ public struct WidgetView: View {
 
     let widget: WidgetInstance
     let surface: Surface
+    let usesGlass: Bool
 
-    public init(widget: WidgetInstance, surface: Surface) {
+    /// `usesGlass: false` draws a plain translucent card instead of blurring what's behind the window, for previews
+    /// that are scaled down: the blur is an AppKit view, which doesn't scale with the SwiftUI around it.
+    public init(widget: WidgetInstance, surface: Surface, usesGlass: Bool = true) {
         self.widget = widget
         self.surface = surface
+        self.usesGlass = usesGlass
     }
 
     public var body: some View {
@@ -31,7 +35,13 @@ public struct WidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GlassBackground())
+        .background {
+            if usesGlass {
+                GlassBackground()
+            } else {
+                Color.white.opacity(0.14)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)

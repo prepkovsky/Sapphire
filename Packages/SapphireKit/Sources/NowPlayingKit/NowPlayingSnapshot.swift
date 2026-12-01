@@ -15,6 +15,8 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
     /// The app that's playing, such as `com.spotify.client` or `com.google.Chrome`.
     public var sourceBundleID: String?
     public var supportedCommands: Set<PlaybackCommand>
+    /// Whether the player accepts a new position, so the progress bar can be dragged. Netflix doesn't.
+    public var canSeek: Bool
 
     public init(
         title: String,
@@ -26,7 +28,8 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         sampledAt: Date = .now,
         playbackRate: Double = 0,
         sourceBundleID: String? = nil,
-        supportedCommands: Set<PlaybackCommand> = []
+        supportedCommands: Set<PlaybackCommand> = [],
+        canSeek: Bool = false
     ) {
         self.title = title
         self.artist = artist
@@ -38,6 +41,7 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         self.playbackRate = playbackRate
         self.sourceBundleID = sourceBundleID
         self.supportedCommands = supportedCommands
+        self.canSeek = canSeek
     }
 
     public var isPlaying: Bool { playbackRate > 0 }

@@ -15,12 +15,23 @@ public final class NowPlayingState {
     /// `false` when the adapter is missing from the app, or keeps stopping, for example because a macOS update
     /// blocked it.
     public private(set) var isAvailable: Bool
+    /// Lyrics for the current track, looked up only while a widget shows them (see `beginLyrics()`).
+    /// `nil` while looking, and when there are none.
+    public private(set) var lyrics: SyncedLyrics?
 
     @ObservationIgnored private let source: (any NowPlayingSource)?
     @ObservationIgnored private var users = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var smoother = SnapshotSmoother()
     @ObservationIgnored private var failedStarts = 0
+    @ObservationIgnored private let lyricsSource: (any LyricsSource)?
+    @ObservationIgnored private var lyricsUsers = 0
+    @ObservationIgnored private var lyricsTask: Task<Void, Never>?
+    /// The track `lyrics` belong to, or are being looked up for.
+    @ObservationIgnored private var lyricsTrack: String?
+    /// Lookups this session, found or not, so locking again doesn't ask LRCLIB again. Oldest first.
+    @ObservationIgnored private var lyricsCache: [(track: String, lyrics: SyncedLyrics?)] = []
+    static let lyricsCacheSize = 50
 
     /// How many times in a row the adapter may stop before anything arrives, before giving up until the next use.
     static let maxFailedStarts = 3
@@ -28,8 +39,9 @@ public final class NowPlayingState {
 
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "NowPlayingState")
 
-    public init(source: (any NowPlayingSource)?) {
+    public init(source: (any NowPlayingSource)?, lyricsSource: (any LyricsSource)? = nil) {
         self.source = source
+        self.lyricsSource = lyricsSource
         isAvailable = source != nil
     }
 
@@ -45,6 +57,18 @@ public final class NowPlayingState {
         guard users > 0 else { return }
         users -= 1
         if users == 0 { stop() }
+    }
+
+    /// Widgets that show lyrics call this when they appear, and `endLyrics()` when they go. Lyrics are only looked
+    /// up while at least one does, because each lookup tells LRCLIB what's playing.
+    public func beginLyrics() {
+        lyricsUsers += 1
+        if lyricsUsers == 1 { updateLyrics() }
+    }
+
+    public func endLyrics() {
+        guard lyricsUsers > 0 else { return }
+        lyricsUsers -= 1
     }
 
     /// Stops the adapter for good, for when Sapphire quits.
@@ -101,7 +125,48 @@ public final class NowPlayingState {
         if smoothed?.artworkData != snapshot?.artworkData {
             artwork = smoothed?.artworkData.flatMap(NSImage.init(data:))
         }
-        if smoothed != snapshot { snapshot = smoothed }
+        if smoothed != snapshot {
+            snapshot = smoothed
+            updateLyrics()
+        }
+    }
+
+    private func updateLyrics() {
+        guard let snapshot else {
+            lyrics = nil
+            lyricsTrack = nil
+            return
+        }
+        let track = snapshot.lyricsKey
+        guard lyricsUsers > 0, let lyricsSource, track != lyricsTrack else { return }
+        lyricsTrack = track
+        lyricsTask?.cancel()
+        if let cached = lyricsCache.first(where: { $0.track == track }) {
+            lyrics = cached.lyrics
+            return
+        }
+        lyrics = nil
+        let (title, artist, album, duration) = (snapshot.title, snapshot.artist, snapshot.album, snapshot.duration)
+        lyricsTask = Task { [weak self] in
+            do {
+                let found = try await lyricsSource.lyrics(title: title, artist: artist, album: album, duration: duration)
+                guard !Task.isCancelled, let self, self.lyricsTrack == track else { return }
+                self.remember(found, for: track)
+                self.lyrics = found
+                self.log.notice("Lyrics: \(found.map { "\($0.lines.count) lines" } ?? "none found", privacy: .public)")
+            } catch {
+                // Not remembered, so the next time the widget appears tries again.
+                guard !Task.isCancelled, let self, self.lyricsTrack == track else { return }
+                self.lyricsTrack = nil
+                self.log.error("Lyrics lookup failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    private func remember(_ lyrics: SyncedLyrics?, for track: String) {
+        lyricsCache.removeAll { $0.track == track }
+        lyricsCache.append((track, lyrics))
+        if lyricsCache.count > Self.lyricsCacheSize { lyricsCache.removeFirst() }
     }
 
     private func streamEnded() {

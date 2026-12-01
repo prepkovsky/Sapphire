@@ -4,7 +4,23 @@ import SwiftUI
 
 public struct NowPlayingWidget: SapphireWidget {
     public struct Options: Codable, Equatable, Sendable {
-        public init() {}
+        /// Shows the line being sung on medium and large widgets. Off unless turned on: looking lyrics up sends each
+        /// song's title, artist, album and length to LRCLIB.
+        public var showsLyrics: Bool
+
+        public init(showsLyrics: Bool = false) {
+            self.showsLyrics = showsLyrics
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case showsLyrics
+        }
+
+        /// Missing keys take their defaults, so options saved before a setting existed still load.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            showsLyrics = try container.decodeIfPresent(Bool.self, forKey: .showsLyrics) ?? false
+        }
     }
 
     public static let kind = "nowPlaying"
@@ -14,12 +30,13 @@ public struct NowPlayingWidget: SapphireWidget {
     public static let defaultOptions = Options()
 
     public static func makeView(options: Options, context: WidgetContext) -> some View {
-        NowPlayingView(context: context)
+        NowPlayingView(options: options, context: context)
     }
 }
 
 struct NowPlayingView: View {
     @Environment(NowPlayingState.self) private var state
+    let options: NowPlayingWidget.Options
     let context: WidgetContext
 
     var body: some View {
@@ -43,11 +60,25 @@ struct NowPlayingView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { state.beginUse() }
-        .onDisappear { state.endUse() }
+        .onAppear {
+            state.beginUse()
+            if showsLyrics { state.beginLyrics() }
+        }
+        .onDisappear {
+            state.endUse()
+            if showsLyrics { state.endLyrics() }
+        }
+        .onChange(of: showsLyrics) { _, shows in
+            if shows { state.beginLyrics() } else { state.endLyrics() }
+        }
     }
 
     private var isRedacted: Bool { context.privacy != .full }
+
+    /// Never on small widgets, which have no room, nor when the lock screen hides what's playing.
+    private var showsLyrics: Bool {
+        options.showsLyrics && context.size != .small && !isRedacted
+    }
 
     private func small(_ snapshot: NowPlayingSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -61,14 +92,19 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The progress bar sits just above the buttons, leaving the room above it for the titles and lyrics.
     private func medium(_ snapshot: NowPlayingSnapshot) -> some View {
         HStack(spacing: 14) {
             artwork(size: nil)
             VStack(alignment: .leading, spacing: 0) {
                 titles(snapshot, titleSize: 16, artistSize: 14)
+                if showsLyrics {
+                    Spacer(minLength: 4)
+                    CurrentLyricView(lyrics: state.lyrics, snapshot: snapshot, fontSize: 14, showsNextLine: false)
+                }
                 Spacer(minLength: 6)
-                ProgressBar(snapshot: snapshot, showsTimes: false)
-                Spacer(minLength: 6)
+                ProgressBar(snapshot: snapshot, showsTimes: false, onSeek: seek(snapshot))
+                    .padding(.bottom, 4)
                 controls(snapshot, size: 20)
             }
         }
@@ -77,16 +113,26 @@ struct NowPlayingView: View {
     private func large(_ snapshot: NowPlayingSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                artwork(size: 132)
+                artwork(size: showsLyrics ? 112 : 132)
                 Spacer(minLength: 0)
             }
             Spacer(minLength: 10)
             titles(snapshot, titleSize: 18, artistSize: 15)
+            if showsLyrics {
+                Spacer(minLength: 8)
+                CurrentLyricView(lyrics: state.lyrics, snapshot: snapshot, fontSize: 16, showsNextLine: true)
+            }
             Spacer(minLength: 10)
-            ProgressBar(snapshot: snapshot, showsTimes: true)
-            Spacer(minLength: 10)
+            ProgressBar(snapshot: snapshot, showsTimes: true, onSeek: seek(snapshot))
+                .padding(.bottom, 6)
             controls(snapshot, size: 26)
         }
+    }
+
+    /// Lets the progress bar be dragged when the player accepts a new position and the track isn't hidden.
+    private func seek(_ snapshot: NowPlayingSnapshot) -> ((TimeInterval) async -> Void)? {
+        guard snapshot.canSeek, !isRedacted else { return nil }
+        return { await state.seek(to: $0) }
     }
 
     /// `nil` fills the height available.
@@ -159,33 +205,94 @@ struct NowPlayingView: View {
     }
 }
 
-/// Playback position, counted forward from the last update. Redraws once a second only while playing.
-struct ProgressBar: View {
+/// The line being sung. It redraws only when a line starts, at times worked out from the last update, rather than
+/// on a timer. Shows nothing until lyrics are found.
+struct CurrentLyricView: View {
+    let lyrics: SyncedLyrics?
     let snapshot: NowPlayingSnapshot
-    let showsTimes: Bool
+    let fontSize: CGFloat
+    let showsNextLine: Bool
+
+    /// Lines light up this much early, so they appear as they're sung rather than just after.
+    private static let lead: TimeInterval = 0.2
 
     var body: some View {
-        if snapshot.duration != nil, snapshot.elapsed != nil {
-            if snapshot.isPlaying {
-                TimelineView(.periodic(from: .now, by: 1)) { bar(at: $0.date) }
-            } else {
-                bar(at: .now)
+        if let lyrics {
+            TimelineView(.explicit(lineStarts(lyrics))) { context in
+                let index = lyrics.index(at: (snapshot.elapsed(at: context.date) ?? 0) + Self.lead)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(text(of: index, in: lyrics))
+                        .font(.system(size: fontSize, weight: .semibold))
+                        .lineLimit(2)
+                        .id(index)
+                        .transition(.opacity)
+                    if showsNextLine {
+                        Text(text(of: index.map { $0 + 1 } ?? 0, in: lyrics))
+                            .font(.system(size: fontSize * 0.85, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.4))
+                            .lineLimit(1)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: index)
             }
         }
     }
 
-    private func bar(at date: Date) -> some View {
-        let duration = snapshot.duration ?? 0
-        let elapsed = snapshot.elapsed(at: date) ?? 0
-        return VStack(spacing: 4) {
-            GeometryReader { proxy in
-                Capsule()
-                    .fill(.white.opacity(0.2))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(.white).frame(width: proxy.size.width * (duration > 0 ? elapsed / duration : 0))
-                    }
+    /// Now, then the moment each upcoming line starts, while playing.
+    private func lineStarts(_ lyrics: SyncedLyrics) -> [Date] {
+        let now = Date.now
+        guard snapshot.isPlaying, let elapsed = snapshot.elapsed(at: now) else { return [now] }
+        return [now] + lyrics.lines
+            .filter { $0.time - Self.lead > elapsed }
+            .map { now.addingTimeInterval(($0.time - Self.lead - elapsed) / snapshot.playbackRate) }
+    }
+
+    /// A note before the first line and for instrumental parts, which have empty lines; nothing after the last.
+    private func text(of index: Int?, in lyrics: SyncedLyrics) -> String {
+        guard let index, lyrics.lines.indices.contains(index) else { return index == nil ? "♪" : "" }
+        let text = lyrics.lines[index].text
+        return text.isEmpty ? "♪" : text
+    }
+}
+
+/// Playback position, counted forward from the last update. Redraws once a second only while playing.
+/// With `onSeek`, it can be dragged to move through the song.
+struct ProgressBar: View {
+    let snapshot: NowPlayingSnapshot
+    let showsTimes: Bool
+    var onSeek: ((TimeInterval) async -> Void)?
+
+    /// Where the bar is being dragged to, from 0 to 1.
+    @State private var scrubbing: Double?
+
+    var body: some View {
+        if let duration = snapshot.duration, duration > 0, snapshot.elapsed != nil {
+            if let scrubbing {
+                bar(at: scrubbing * duration, duration: duration)
+            } else if snapshot.isPlaying {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    bar(at: snapshot.elapsed(at: context.date) ?? 0, duration: duration)
+                }
+            } else {
+                bar(at: snapshot.elapsed(at: .now) ?? 0, duration: duration)
             }
-            .frame(height: 4)
+        }
+    }
+
+    private func bar(at elapsed: TimeInterval, duration: TimeInterval) -> some View {
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.2))
+                    Capsule().fill(.white).frame(width: proxy.size.width * min(max(elapsed / duration, 0), 1))
+                }
+                .frame(height: scrubbing == nil ? 4 : 7)
+                // A taller strip than the bar itself, so it's easy to grab.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(scrub(width: proxy.size.width, duration: duration), including: onSeek == nil ? .none : .all)
+            }
+            .frame(height: 14)
             if showsTimes {
                 HStack {
                     Text(Self.time(elapsed))
@@ -196,6 +303,22 @@ struct ProgressBar: View {
                 .foregroundStyle(.white.opacity(0.6))
             }
         }
+        .animation(.easeOut(duration: 0.15), value: scrubbing == nil)
+    }
+
+    private func scrub(width: CGFloat, duration: TimeInterval) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                scrubbing = width > 0 ? min(max(drag.location.x / width, 0), 1) : 0
+            }
+            .onEnded { _ in
+                guard let fraction = scrubbing, let onSeek else { return }
+                Task {
+                    // The state shows the new position as soon as it's asked, before the player answers.
+                    await onSeek(fraction * duration)
+                    scrubbing = nil
+                }
+            }
     }
 
     private static func time(_ seconds: TimeInterval) -> String {

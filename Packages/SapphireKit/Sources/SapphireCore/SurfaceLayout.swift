@@ -27,16 +27,16 @@ public enum DefaultLayouts {
     }
 
     /// Clear of the clock and the login, and beside macOS's own Now Playing controls rather than over them.
-    public static var lockScreen: GridLayout {
-        GridLayout(columns: 6, rows: 4, widgets: [
+    public static var lockScreen: WidgetGrid {
+        WidgetGrid(columns: 6, rows: 4, widgets: [
             WidgetInstance(kind: "nowPlaying", size: .large, position: GridPosition(column: 0, row: 1)),
             WidgetInstance(kind: "date", size: .small, position: GridPosition(column: 4, row: 1)),
             WidgetInstance(kind: "battery", size: .small, position: GridPosition(column: 5, row: 1)),
         ])
     }
 
-    public static var desktop: GridLayout {
-        GridLayout(columns: 7, rows: 4, widgets: [
+    public static var desktop: WidgetGrid {
+        WidgetGrid(columns: 7, rows: 4, widgets: [
             WidgetInstance(kind: "clock", size: .medium, position: GridPosition(column: 0, row: 0)),
             WidgetInstance(kind: "date", size: .small, position: GridPosition(column: 2, row: 0)),
             WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 0, row: 1)),
@@ -47,7 +47,7 @@ public enum DefaultLayouts {
 
 extension GridGeometry {
     /// The grid for a surface on a screen of `size`, with cells under `safeZones` blocked.
-    public static func forSurface(_ layout: GridLayout, in size: CGSize, safeZones: [CGRect] = [])
+    public static func forSurface(_ layout: WidgetGrid, in size: CGSize, safeZones: [CGRect] = [])
         -> (geometry: GridGeometry, blocked: Set<GridPosition>) {
         let geometry = GridGeometry(bounds: CGRect(origin: .zero, size: size), layout: layout,
                                     preferredCellSize: SurfaceMetrics.preferredCellSize, spacing: SurfaceMetrics.spacing)
