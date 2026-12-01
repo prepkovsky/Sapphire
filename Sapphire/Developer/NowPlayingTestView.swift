@@ -54,7 +54,9 @@ struct NowPlayingTestView: View {
             Text(snapshot.title).font(.title3.bold()).lineLimit(2)
             Text(snapshot.artist ?? "No artist").foregroundStyle(snapshot.artist == nil ? .tertiary : .primary)
             Text(snapshot.album ?? "No album").foregroundStyle(snapshot.album == nil ? .tertiary : .secondary)
-            Text(snapshot.sourceBundleID ?? "Unknown app").font(.caption.monospaced()).foregroundStyle(.secondary)
+            Text("\(snapshot.sourceBundleID ?? "Unknown app")\(test.artworkPixels.map { " · artwork \($0)" } ?? "")")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             // 1 Hz is enough to check the extrapolated position against the player's own.
             TimelineView(.periodic(from: .now, by: 1)) { context in

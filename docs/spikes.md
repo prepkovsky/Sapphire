@@ -17,7 +17,7 @@ Short experiments that prove or rule out the risky parts of Sapphire before anyt
 | The panel disappears on unlock | ✅ within a few milliseconds |
 | Frosted background (behind-window blur) | ✅ reported by eye |
 | A crash while locked leaves the lock screen working | ✅ the panel vanished and unlocking worked |
-| The panel keeps redrawing while locked (ticking clock) | ❓ not confirmed |
+| The panel keeps redrawing while locked | ✅ seen in Spike B: lyrics scrolled and the progress bar moved |
 | Display sleep and wake while locked | ⏳ not tested yet |
 | Screen saver | ⏳ not tested yet |
 | Multiple displays | ⏳ needs a second display |
@@ -76,3 +76,38 @@ log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsk
 ```sh
 /usr/bin/log show --last 1h --style compact --predicate 'subsystem == "dev.patrikrepkovsky.sapphire"'
 ```
+
+## Spike B: full-screen artwork on the lock screen
+
+**Result: possible, but dropped.** · 2026-12-01 · macOS 27.2.1 · 14-inch MacBook, built-in display · Debug build
+
+The idea was to fill the lock screen with the playing track's artwork, as an iPhone does, with the clock and the login on top. Nothing can be drawn between the lock screen's wallpaper and its clock and login, so a full-screen look has to cover them and leave a see-through hole for the login, and the real wallpaper shows through that hole. None of the looks below was good enough, so Now Playing stays a widget, the way WidgetScreen does it. The test tool was removed along with the idea; this section is the record.
+
+**How the lock screen is built** (window list taken 4 s after locking): loginwindow draws a 30000 × 30000 pt background window at window level 2001, and above it a full-screen window at 2004 with the clock, macOS's own Now Playing controls, the avatar and the password prompt. App windows stay listed as on screen underneath, but aren't shown.
+
+**Where a window can go:**
+
+| Setup | Result |
+|---|---|
+| In our SkyLight space at level 400 (as in Spike L), window level top or 2002 | Covers everything, clock and login included |
+| In our SkyLight space at level 300 (the lock screen's own), window level top or 2002 | Covers everything |
+| In our SkyLight space at level 299, window level 2002 | Not shown |
+| Ordinary window (no SkyLight space), window level top, 2002 or 2003 | Not shown; it flashes for a moment while the screen locks |
+
+A window is either above the whole lock screen or not shown. The window level makes no difference inside our space.
+
+**Looks tried** (judged from photos of the real lock screen):
+- Artwork across the screen, fading out toward the bottom: the fade showed a band of the real wallpaper and half-covered macOS's Now Playing controls.
+- Sapphire's own clock over the system one: lines up cleanly, nothing of the system clock shows through.
+- Sapphire's own Now Playing card over macOS's: hides it, as long as the window is fully opaque there. macOS's controls sit about 220–365 pt from the bottom of this display.
+- A soft see-through oval over the avatar and password prompt, which sit about 50–165 pt from the bottom: works, but the wallpaper inside it looks like a hole.
+- A gradient from the cover's colors (the average of each cell in a 4 × 4 grid, drawn as a mesh gradient), with the cover on the left and synced lyrics on the right: the best looking, but it still needs the oval or a band.
+- Covering the login until the keyboard or trackpad is touched: works (`HIDIdleTime` from `IOHIDSystem` keeps updating while locked), but it hides the password field, which breaks the rule in `AGENTS.md`.
+- A panel between the system clock and the avatar: needs no tricks, but isn't full screen.
+- Not tried: swapping the wallpaper while locked. `NSWorkspace` can't restore a wallpaper from Photos or another dynamic source (`desktopImageURL` returns `DefaultDesktop.heic` for it), so Sapphire would have to edit macOS's private wallpaper settings.
+
+**Findings that matter for the widgets:**
+- macOS turns the display off about 30 s after locking if nothing is touched. A `PreventUserIdleDisplaySleep` power assertion keeps it on, and macOS grants it while locked.
+- Windows in our space keep redrawing while locked: lyrics scrolled and the progress bar moved.
+- Spotify's artwork is 600 × 600 px (166 KB): plenty for a widget, soft across the whole screen.
+- [LRCLIB](https://lrclib.net) had synced lyrics for both songs tried, and lines kept time with the music using the snapshot's extrapolated position. Useful for the lyrics widget planned after 1.0. A lookup sends the track's title, artist, album and length to LRCLIB, so it should be opt-in.

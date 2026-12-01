@@ -7,7 +7,7 @@ Free, open-source widgets for your Mac's lock screen and desktop. The first one 
 ## Planned features
 
 - Widgets on the **lock screen** and the **desktop**
-- **Now Playing** with artwork and controls, or the live video itself
+- **Now Playing** with artwork and controls
 - Clock, date, battery, weather, calendar, reminders, system stats and countdowns
 - Themes you can customize down to fonts and materials, and share as files
 - Sapphire is free, with no account and no tracking

@@ -13,6 +13,7 @@ import SwiftUI
 final class NowPlayingTest {
     private(set) var snapshot: NowPlayingSnapshot?
     private(set) var artwork: NSImage?
+    private(set) var artworkPixels: String?
     private(set) var status = "Stopped"
     private(set) var updateCount = 0
 
@@ -73,6 +74,10 @@ final class NowPlayingTest {
         updateCount += 1
         if snapshot?.artworkData != self.snapshot?.artworkData {
             artwork = snapshot?.artworkData.flatMap(NSImage.init(data:))
+            artworkPixels = snapshot?.artworkData.flatMap(NSBitmapImageRep.init(data:)).map { "\($0.pixelsWide) × \($0.pixelsHigh) px" }
+            if let artworkPixels {
+                log.notice("Artwork from \(snapshot?.sourceBundleID ?? "unknown player", privacy: .public): \(artworkPixels, privacy: .public)")
+            }
         }
         self.snapshot = snapshot
         status = snapshot == nil ? "Nothing playing" : "Listening"
@@ -82,6 +87,7 @@ final class NowPlayingTest {
         task = nil
         snapshot = nil
         artwork = nil
+        artworkPixels = nil
         status = "The adapter stopped. Check the log."
     }
 
