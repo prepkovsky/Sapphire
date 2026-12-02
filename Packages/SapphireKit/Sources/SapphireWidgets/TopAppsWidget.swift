@@ -297,7 +297,7 @@ struct TopAppsView: View {
                     VStack(spacing: 2) {
                         icon(app, size: 38)
                         Text(value(app, memory: options.sortsByMemory))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .widgetFont(size: 11, weight: .semibold, design: .rounded)
                             .monospacedDigit()
                     }
                 }
@@ -348,7 +348,7 @@ struct TopAppsView: View {
             Label(StatFormat.percent(cpu), systemImage: "cpu")
             Label(StatFormat.amount(Double(memory), binary: true), systemImage: "memorychip")
         }
-        .font(.system(size: 17, weight: .semibold, design: .rounded))
+        .widgetFont(size: 17, weight: .semibold, design: .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(16)
     }

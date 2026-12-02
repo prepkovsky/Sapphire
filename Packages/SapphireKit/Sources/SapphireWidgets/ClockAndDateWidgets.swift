@@ -52,7 +52,7 @@ struct ClockView: View {
                 AnalogDial(date: date, showsSeconds: options.showsSeconds)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(date, format: timeFormat)
-                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .widgetFont(size: 34, weight: .semibold, design: .rounded)
                         .monospacedDigit()
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
@@ -67,7 +67,7 @@ struct ClockView: View {
         default:
             VStack(spacing: 2) {
                 Text(date, format: timeFormat)
-                    .font(.system(size: size == .small ? 40 : 60, weight: .semibold, design: .rounded))
+                    .widgetFont(size: size == .small ? 40 : 60, weight: .semibold, design: .rounded)
                     .monospacedDigit()
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
@@ -189,7 +189,7 @@ struct DateView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(red)
             Text(date, format: .dateTime.day())
-                .font(.system(size: 64, weight: .semibold, design: .rounded))
+                .widgetFont(size: 64, weight: .semibold, design: .rounded)
             Text(date, format: .dateTime.month(.wide))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -200,7 +200,7 @@ struct DateView: View {
     private func mediumDay(_ date: Date) -> some View {
         HStack(spacing: 18) {
             Text(date, format: .dateTime.day())
-                .font(.system(size: 76, weight: .semibold, design: .rounded))
+                .widgetFont(size: 76, weight: .semibold, design: .rounded)
             VStack(alignment: .leading, spacing: 2) {
                 Text(date, format: .dateTime.weekday(.wide))
                     .textCase(.uppercase)
@@ -279,7 +279,7 @@ struct DateView: View {
     private func dayNumber(_ day: Int?, isToday: Bool, fontSize: CGFloat, circle: CGFloat) -> some View {
         if let day {
             Text("\(day)")
-                .font(.system(size: fontSize, weight: isToday ? .bold : .medium, design: .rounded))
+                .widgetFont(size: fontSize, weight: isToday ? .bold : .medium, design: .rounded)
                 .monospacedDigit()
                 // On the red circle; in black and white the circle takes the text's colour, so the number flips.
                 .foregroundStyle(isToday ? (isMonochrome ? (colorScheme == .dark ? Color.black : Color.white) : Color.white) : Color.primary)

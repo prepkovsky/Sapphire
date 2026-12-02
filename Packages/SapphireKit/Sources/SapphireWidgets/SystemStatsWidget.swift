@@ -322,7 +322,7 @@ struct SystemStatsView: View {
                     .stroke(color(metric), style: StrokeStyle(lineWidth: diameter * 0.1, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(fraction.map(StatFormat.percent) ?? "–")
-                    .font(.system(size: diameter * 0.26, weight: .semibold, design: .rounded))
+                    .widgetFont(size: diameter * 0.26, weight: .semibold, design: .rounded)
                     .monospacedDigit()
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, diameter * 0.14)
@@ -347,7 +347,7 @@ struct SystemStatsView: View {
                 .font(.system(size: fontSize * 0.85, weight: .bold))
                 .foregroundStyle(color)
             Text(rate.map { StatFormat.rate($0, inBits: options.showsBits) } ?? "–")
-                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                .widgetFont(size: fontSize, weight: .semibold, design: .rounded)
                 .monospacedDigit()
         }
     }
@@ -363,7 +363,7 @@ struct SystemStatsView: View {
                     networkSpeeds(fontSize: 11, inLine: true)
                 } else {
                     Text(value(metric))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .widgetFont(size: 13, weight: .semibold, design: .rounded)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }

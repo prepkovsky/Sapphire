@@ -150,6 +150,26 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
         for index in widgets.indices { widgets[index].isMonochrome = isMonochrome }
     }
 
+    /// Makes the same change to every widget's background, so changing the style keeps each widget's tint. One that
+    /// ends up standard is stored as `nil`.
+    public mutating func updateBackgrounds(_ change: (inout WidgetBackground) -> Void) {
+        for index in widgets.indices {
+            var background = widgets[index].background ?? .standard
+            change(&background)
+            widgets[index].background = background == .standard ? nil : background
+        }
+    }
+
+    public mutating func setFont(_ font: WidgetFont, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].font = font
+    }
+
+    /// For every widget at once.
+    public mutating func setFont(_ font: WidgetFont) {
+        for index in widgets.indices { widgets[index].font = font }
+    }
+
     public mutating func remove(_ id: WidgetInstance.ID) {
         widgets.removeAll { $0.id == id }
     }

@@ -41,6 +41,7 @@ public struct NoteWidget: SapphireWidget {
 
 struct NoteView: View {
     @Environment(\.isWidgetMonochrome) private var isMonochrome
+    @Environment(\.widgetFontDesign) private var pickedDesign
     let options: NoteWidget.Options
     let context: WidgetContext
 
@@ -57,7 +58,7 @@ struct NoteView: View {
         if context.variant == "plain" {
             Text(text)
                 .foregroundStyle(options.text.isEmpty ? .secondary : .primary)
-                .font(.system(size: fontSize, weight: .medium, design: .rounded))
+                .widgetFont(size: fontSize, weight: .medium, design: .rounded)
                 .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(18)
@@ -67,7 +68,8 @@ struct NoteView: View {
                 (isMonochrome ? Color(white: 0.9) : options.color.paper)
                 LinearGradient(colors: [.white.opacity(0.25), .clear], startPoint: .top, endPoint: .center)
                 Text(text)
-                    .font(.custom("Noteworthy-Bold", size: fontSize))
+                    // Handwriting, unless a font was picked for the widget.
+                    .font(pickedDesign.map { .system(size: fontSize, weight: .semibold, design: $0) } ?? .custom("Noteworthy-Bold", size: fontSize))
                     .foregroundStyle(Color.black.opacity(options.text.isEmpty ? 0.4 : 0.78))
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -195,7 +197,7 @@ struct QuoteView: View {
     private func classic(_ quote: QuoteWidget.Quote) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(quote.text)
-                .font(.system(size: textSize(quote), weight: .regular, design: .serif))
+                .widgetFont(size: textSize(quote), weight: .regular, design: .serif)
                 .italic()
                 .minimumScaleFactor(0.5)
             Spacer(minLength: 0)
@@ -203,6 +205,8 @@ struct QuoteView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                // Wider fonts, such as Mono, would cut a long name short.
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(18)
@@ -214,7 +218,7 @@ struct QuoteView: View {
                 .font(.system(size: context.size == .small ? 20 : 26, weight: .black))
                 .foregroundStyle(.secondary)
             Text(quote.text)
-                .font(.system(size: textSize(quote), weight: .heavy, design: .rounded))
+                .widgetFont(size: textSize(quote), weight: .heavy, design: .rounded)
                 .minimumScaleFactor(0.5)
             Spacer(minLength: 0)
             Text(quote.author.uppercased())

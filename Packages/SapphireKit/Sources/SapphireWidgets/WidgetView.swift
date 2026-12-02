@@ -75,6 +75,9 @@ public struct WidgetView: View {
         // Widgets give their accents the text's colour themselves; this turns the rest, such as artwork, grey.
         .grayscale(widget.isMonochrome ? 1 : 0)
         .environment(\.isWidgetMonochrome, widget.isMonochrome)
+        // Reaches text whose font leaves the design open; `widgetFont` takes it for text that sets its own.
+        .fontDesign(widget.font.design)
+        .environment(\.widgetFontDesign, widget.font.design)
         // With no card behind it, a shadow keeps the content readable over any wallpaper.
         .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
         .background { CardBackground(background: background, isPreview: isPreview) }
@@ -202,6 +205,39 @@ extension View {
 extension EnvironmentValues {
     /// Set for a widget shown in black and white. Widgets use `accent(_:)` for their colours.
     @Entry var isWidgetMonochrome = false
+    /// The design picked for the widget's text, or `nil` for the widget's own.
+    @Entry var widgetFontDesign: Font.Design?
+}
+
+extension WidgetFont {
+    /// `nil` for the standard font, which leaves each widget its own mix.
+    public var design: Font.Design? {
+        switch self {
+        case .standard: nil
+        case .rounded: .rounded
+        case .serif: .serif
+        case .monospaced: .monospaced
+        }
+    }
+}
+
+extension View {
+    /// The system font in `design`, unless another design was picked for the widget. For text whose look depends
+    /// on its design, such as rounded figures; other text takes the picked design by itself.
+    func widgetFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design) -> some View {
+        modifier(WidgetFontModifier(size: size, weight: weight, design: design))
+    }
+}
+
+private struct WidgetFontModifier: ViewModifier {
+    @Environment(\.widgetFontDesign) private var picked
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight, design: picked ?? design))
+    }
 }
 
 extension Color {

@@ -103,7 +103,7 @@ struct WeatherView: View {
         VStack(alignment: .leading, spacing: 0) {
             placeName(place, size: 14)
             Text(temperature(forecast.temperature))
-                .font(.system(size: 44, weight: .regular, design: .rounded))
+                .widgetFont(size: 44, weight: .regular, design: .rounded)
             Spacer(minLength: 0)
             symbol(forecast.code, isDay: forecast.isDay, size: 20)
             Text(WeatherCondition.name(forecast.code))
@@ -121,7 +121,7 @@ struct WeatherView: View {
             symbol(forecast.code, isDay: forecast.isDay, size: 50)
                 .frame(height: 60)
             Text(temperature(forecast.temperature))
-                .font(.system(size: 40, weight: .semibold, design: .rounded))
+                .widgetFont(size: 40, weight: .semibold, design: .rounded)
             placeName(place, size: 12)
                 .foregroundStyle(.secondary)
         }
@@ -144,7 +144,7 @@ struct WeatherView: View {
             VStack(alignment: .leading, spacing: 0) {
                 placeName(place, size: 14)
                 Text(temperature(forecast.temperature))
-                    .font(.system(size: 40, weight: .regular, design: .rounded))
+                    .widgetFont(size: 40, weight: .regular, design: .rounded)
                 Spacer(minLength: 0)
                 symbol(forecast.code, isDay: forecast.isDay, size: 18)
                 Text(WeatherCondition.name(forecast.code))
@@ -204,7 +204,7 @@ struct WeatherView: View {
             VStack(alignment: .leading, spacing: 0) {
                 placeName(place, size: 14)
                 Text(temperature(forecast.temperature))
-                    .font(.system(size: 38, weight: .regular, design: .rounded))
+                    .widgetFont(size: 38, weight: .regular, design: .rounded)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
@@ -271,7 +271,7 @@ struct WeatherView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(value)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .widgetFont(size: 17, weight: .semibold, design: .rounded)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

@@ -63,6 +63,28 @@ struct WidgetInspector: View {
             } footer: {
                 Text("Turns every widget black and white, or back. Each widget can also be set on its own.")
             }
+            let widgets = layouts.document[editor.surface].widgets
+            if !widgets.isEmpty {
+                Section {
+                    SurfaceBackgroundControls(surface: editor.surface)
+                } header: {
+                    Text("Background for All Widgets")
+                } footer: {
+                    Text(widgets.allSatisfy(\.isMonochrome)
+                         ? "Every widget is monochrome, so they're all neutral glass. Their own backgrounds come back when monochrome is off."
+                         : "Changes every widget's background at once. Each widget can still be changed on its own, and widgets you add take what the others share.")
+                }
+                Section {
+                    let first = widgets[0].font
+                    FontPicker(selection: widgets.allSatisfy { $0.font == first } ? first : nil) { font in
+                        layouts.setFont(font, on: editor.surface)
+                    }
+                } header: {
+                    Text("Font for All Widgets")
+                } footer: {
+                    Text("Standard keeps each widget's own mix, such as rounded figures beside plain text. The others set all of every widget's text in one style.")
+                }
+            }
             if editor.surface == .lockScreen {
                 Section {
                     Toggle("Arrange on the lock screen", isOn: $lockScreen.isArranging)
@@ -131,6 +153,15 @@ struct WidgetInspector: View {
                     Text(background.style.summary
                          + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
                 }
+            }
+            Section {
+                FontPicker(selection: widget.font) { font in
+                    layouts.setFont(font, for: widget.id, on: editor.surface)
+                }
+            } header: {
+                Text("Font")
+            } footer: {
+                Text("Standard keeps the widget's own mix, such as rounded figures beside plain text. The others set all of its text in one style.")
             }
             Section {
                 Toggle("Monochrome", isOn: Binding {

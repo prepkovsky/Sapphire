@@ -220,7 +220,7 @@ struct FocusTimerView: View {
             ProgressRing(fraction: progress(session, remaining: remaining), color: color(session), lineWidth: 8) {
                 VStack(spacing: 0) {
                     Text(Self.clock(remaining))
-                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .widgetFont(size: 24, weight: .semibold, design: .rounded)
                         .monospacedDigit()
                     Text(session.phase == .focus ? "Focus" : "Break")
                         .font(.system(size: 10, weight: .semibold))
@@ -241,7 +241,7 @@ struct FocusTimerView: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text(Self.clock(remaining))
-                .font(.system(size: 46, weight: .semibold, design: .rounded))
+                .widgetFont(size: 46, weight: .semibold, design: .rounded)
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
             ProgressCapsule(fraction: progress(session, remaining: remaining), color: color(session), height: 5)
@@ -255,7 +255,7 @@ struct FocusTimerView: View {
         HStack(spacing: 20) {
             ProgressRing(fraction: progress(session, remaining: remaining), color: color(session), lineWidth: 10) {
                 Text(Self.clock(remaining))
-                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .widgetFont(size: 28, weight: .semibold, design: .rounded)
                     .monospacedDigit()
             }
             .frame(width: 128, height: 128)
@@ -279,7 +279,7 @@ struct FocusTimerView: View {
             }
             HStack(alignment: .lastTextBaseline) {
                 Text(Self.clock(remaining))
-                    .font(.system(size: 56, weight: .semibold, design: .rounded))
+                    .widgetFont(size: 56, weight: .semibold, design: .rounded)
                     .monospacedDigit()
                 Spacer()
                 controls(session, size: 30)

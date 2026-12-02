@@ -67,7 +67,7 @@ struct BackgroundControls: View {
     let surface: Surface
 
     /// What a tint starts as when it's turned on: a soft blue.
-    private static let starterTint = RGBAColor(red: 0.25, green: 0.45, blue: 1, opacity: 0.35)
+    static let starterTint = RGBAColor(red: 0.25, green: 0.45, blue: 1, opacity: 0.35)
 
     private var background: WidgetBackground { widget.background ?? .standard }
 
@@ -116,6 +116,118 @@ struct BackgroundControls: View {
         var background = background
         edit(&background)
         layouts.setBackground(background, for: widget.id, on: surface)
+    }
+}
+
+/// One background for every widget on the surface. Each control shows what the widgets share, and a change goes to
+/// all of them; changing the style keeps each widget's tint.
+struct SurfaceBackgroundControls: View {
+    @Environment(LayoutModel.self) private var layouts
+    let surface: Surface
+
+    private var widgets: [WidgetInstance] { layouts.document[surface].widgets }
+    private var backgrounds: [WidgetBackground] { widgets.map { $0.background ?? .standard } }
+
+    /// The value every widget has, or `nil` if they differ.
+    private func shared<Value: Equatable>(_ value: (WidgetBackground) -> Value) -> Value? {
+        guard let first = backgrounds.first.map(value), backgrounds.allSatisfy({ value($0) == first }) else { return nil }
+        return first
+    }
+
+    var body: some View {
+        let style = shared(\.style)
+        Picker("Style", selection: Binding<WidgetBackground.Style?> { style } set: { picked in
+            guard let picked else { return }
+            layouts.updateBackgrounds(on: surface) { $0.style = picked }
+        }) {
+            if style == nil {
+                Text("Mixed").tag(Optional<WidgetBackground.Style>.none)
+            }
+            ForEach(WidgetBackground.Style.allCases, id: \.self) { style in
+                Text(style.displayName).tag(Optional(style))
+            }
+        }
+        Group {
+            // Mixed styles get the tint, which a solid widget takes as its colour.
+            switch style {
+            case .some(.solid):
+                ColorPicker("Color", selection: colorBinding(default: WidgetBackground.defaultSolidColor), supportsOpacity: true)
+            case .some(.none):
+                EmptyView()
+            default:
+                Toggle("Tint", isOn: Binding { backgrounds.allSatisfy { $0.tint != nil } } set: { isOn in
+                    layouts.updateBackgrounds(on: surface) { $0.tint = isOn ? BackgroundControls.starterTint : nil }
+                })
+                if backgrounds.contains(where: { $0.tint != nil }) {
+                    ColorPicker("Tint color", selection: colorBinding(default: BackgroundControls.starterTint), supportsOpacity: true)
+                }
+            }
+        }
+        // Monochrome widgets draw neutral glass, so colours would change nothing that shows.
+        .disabled(widgets.allSatisfy(\.isMonochrome))
+        if widgets.contains(where: { $0.background != nil }) {
+            Button("Use Standard Background for All") {
+                layouts.updateBackgrounds(on: surface) { $0 = .standard }
+            }
+        }
+    }
+
+    /// Shows the tint they share, or the first one there is; a new colour goes to every widget.
+    private func colorBinding(default fallback: RGBAColor) -> Binding<Color> {
+        Binding {
+            let tint: RGBAColor? = shared(\.tint) ?? backgrounds.lazy.compactMap(\.tint).first
+            return Color(tint ?? fallback)
+        } set: { color in
+            guard let tint = RGBAColor(color) else { return }
+            layouts.updateBackgrounds(on: surface) { $0.tint = tint }
+        }
+    }
+}
+
+/// The fonts, each as a sample drawn in it, to pick one by clicking it. `nil` picks none, for widgets that differ.
+struct FontPicker: View {
+    let selection: WidgetFont?
+    let pick: (WidgetFont) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(WidgetFont.allCases, id: \.self) { font in
+                let isPicked = font == selection
+                Button {
+                    pick(font)
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(font == .standard ? "12" : "Aa")
+                            .font(.system(size: 20, weight: .semibold, design: font.design ?? .rounded))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(isPicked ? Color.accentColor : .clear, lineWidth: 2)
+                            }
+                        Text(font.displayName)
+                            .font(.caption.weight(isPicked ? .semibold : .regular))
+                            .foregroundStyle(isPicked ? .primary : .secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(font.displayName)
+                .accessibilityAddTraits(isPicked ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+extension WidgetFont {
+    var displayName: String {
+        switch self {
+        case .standard: "Standard"
+        case .rounded: "Rounded"
+        case .serif: "Serif"
+        case .monospaced: "Mono"
+        }
     }
 }
 

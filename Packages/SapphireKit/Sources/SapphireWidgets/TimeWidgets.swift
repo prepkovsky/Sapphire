@@ -141,7 +141,7 @@ struct WorldClocksView: View {
                     }
                     Spacer(minLength: 4)
                     Text(time(date, in: zone))
-                        .font(.system(size: fontSize + (context.size == .small ? 3 : 9), weight: .medium, design: .rounded))
+                        .widgetFont(size: fontSize + (context.size == .small ? 3 : 9), weight: .medium, design: .rounded)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -275,7 +275,7 @@ struct CountdownView: View {
             }
             Spacer(minLength: 0)
             Text(big)
-                .font(.system(size: big.count > 4 ? 30 : 56, weight: .bold, design: .rounded))
+                .widgetFont(size: big.count > 4 ? 30 : 56, weight: .bold, design: .rounded)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -303,7 +303,7 @@ struct CountdownView: View {
             .font(.system(size: context.size == .small ? 14 : 16, weight: .semibold))
             if remaining.isPast {
                 Text(remaining.summary)
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .widgetFont(size: 34, weight: .bold, design: .rounded)
             } else {
                 HStack(spacing: context.size == .small ? 4 : 8) {
                     unit(remaining.days, "days")
@@ -323,7 +323,7 @@ struct CountdownView: View {
     private func unit(_ value: Int, _ label: String) -> some View {
         VStack(spacing: 2) {
             Text(value < 10 ? "0\(value)" : "\(value)")
-                .font(.system(size: context.size == .small ? 22 : 32, weight: .bold, design: .rounded))
+                .widgetFont(size: context.size == .small ? 22 : 32, weight: .bold, design: .rounded)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -429,7 +429,7 @@ struct YearProgressView: View {
             ProgressRing(fraction: year, color: color(.year), lineWidth: 10) {
                 VStack(spacing: 0) {
                     Text(StatFormat.percent(year))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .widgetFont(size: 26, weight: .bold, design: .rounded)
                     Text(date.formatted(.dateTime.year()))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)

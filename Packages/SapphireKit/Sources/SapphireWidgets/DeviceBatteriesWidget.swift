@@ -324,7 +324,7 @@ struct DeviceBatteriesView: View {
                             }
                             .frame(width: diameter, height: diameter)
                             Text("\(device.percent)%")
-                                .font(.system(size: isRoomy ? 16 : 13, weight: .semibold, design: .rounded))
+                                .widgetFont(size: isRoomy ? 16 : 13, weight: .semibold, design: .rounded)
                                 .monospacedDigit()
                             if context.size != .small {
                                 Text(name(device))
@@ -365,7 +365,7 @@ struct DeviceBatteriesView: View {
                             Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(color(device))
                         }
                         Text("\(device.percent)%")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .widgetFont(size: 13, weight: .semibold, design: .rounded)
                             .monospacedDigit()
                     }
                     ProgressCapsule(fraction: Double(device.percent) / 100, color: color(device), height: 5)

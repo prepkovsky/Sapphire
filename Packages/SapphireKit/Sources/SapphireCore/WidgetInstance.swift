@@ -19,6 +19,7 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
     public var background: WidgetBackground?
     /// Black and white: artwork goes grey and coloured accents take the text's colour. The background keeps its own.
     public var isMonochrome: Bool
+    public var font: WidgetFont
 
     public init(
         id: UUID = UUID(),
@@ -29,7 +30,8 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         privacy: PrivacyLevel? = nil,
         variants: [WidgetSize: String] = [:],
         background: WidgetBackground? = nil,
-        isMonochrome: Bool = false
+        isMonochrome: Bool = false,
+        font: WidgetFont = .standard
     ) {
         self.id = id
         self.kind = kind
@@ -40,10 +42,29 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         self.variants = variants
         self.background = background
         self.isMonochrome = isMonochrome
+        self.font = font
     }
 }
 
+/// The typeface a widget's text is set in, all of it San Francisco in one of its designs.
+public enum WidgetFont: String, CaseIterable, Sendable {
+    /// Each widget's own mix, such as rounded figures beside plain text.
+    case standard
+    case rounded
+    case serif
+    case monospaced
+}
+
 extension WidgetInstance {
+    /// A new widget takes the background, font and monochrome every other widget on the surface shares, so it
+    /// matches what was set for all of them at once.
+    public mutating func takeSharedAppearance(from others: [WidgetInstance]) {
+        guard let first = others.first else { return }
+        if others.allSatisfy({ $0.background == first.background }) { background = first.background }
+        if others.allSatisfy({ $0.font == first.font }) { font = first.font }
+        if others.allSatisfy({ $0.isMonochrome == first.isMonochrome }) { isMonochrome = first.isMonochrome }
+    }
+
     /// The same widget somewhere else, for comparing two widgets apart from where they are.
     public func withCenter(_ center: RelativePoint) -> WidgetInstance {
         var widget = self
@@ -58,7 +79,7 @@ extension RelativePoint {
 
 extension WidgetInstance {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, size, center, options, privacy, variants, background
+        case id, kind, size, center, options, privacy, variants, background, font
         case isMonochrome = "monochrome"
     }
 
@@ -78,6 +99,8 @@ extension WidgetInstance {
         })
         background = try container.decodeIfPresent(WidgetBackground.self, forKey: .background)
         isMonochrome = try container.decodeIfPresent(Bool.self, forKey: .isMonochrome) ?? false
+        // A font this version doesn't know is drawn as the standard one, rather than failing the whole file.
+        font = (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) } ?? .standard
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -93,5 +116,6 @@ extension WidgetInstance {
         }
         try container.encodeIfPresent(background, forKey: .background)
         if isMonochrome { try container.encode(true, forKey: .isMonochrome) }
+        if font != .standard { try container.encode(font.rawValue, forKey: .font) }
     }
 }

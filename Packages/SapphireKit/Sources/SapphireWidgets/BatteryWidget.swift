@@ -173,7 +173,7 @@ struct BatteryView: View {
                 .foregroundStyle(reading.isCharging ? .accent(.green, monochrome: isMonochrome) : Color.primary)
             Spacer(minLength: 0)
             Text("\(reading.percent)%")
-                .font(.system(size: 42, weight: .semibold, design: .rounded))
+                .widgetFont(size: 42, weight: .semibold, design: .rounded)
                 .monospacedDigit()
             bar(reading, height: 12)
                 .padding(.top, 6)
@@ -193,7 +193,7 @@ struct BatteryView: View {
                 Text("MacBook").font(.system(size: 20, weight: .semibold))
                 Spacer(minLength: 0)
                 Text("\(reading.percent)%")
-                    .font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .widgetFont(size: 36, weight: .semibold, design: .rounded)
                     .monospacedDigit()
             }
             Spacer(minLength: 0)
@@ -234,7 +234,7 @@ struct BatteryView: View {
                     Image(systemName: "bolt.fill").font(.system(size: 13, weight: .bold))
                 }
                 Text("\(reading.percent)%")
-                    .font(.system(size: diameter * 0.24, weight: .semibold, design: .rounded))
+                    .widgetFont(size: diameter * 0.24, weight: .semibold, design: .rounded)
                     .monospacedDigit()
             }
         }

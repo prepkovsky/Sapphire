@@ -41,7 +41,8 @@ extension LayoutModel {
         update(surface) { layout in
             for size in sizes {
                 guard let center = place(layout, size) else { continue }
-                let widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
+                var widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
+                widget.takeSharedAppearance(from: layout.widgets)
                 if layout.add(widget, in: space) {
                     added = widget
                     return true
@@ -117,6 +118,29 @@ extension LayoutModel {
     func setMonochrome(_ isMonochrome: Bool, on surface: Surface) {
         update(surface) { layout in
             layout.setMonochrome(isMonochrome)
+            return true
+        }
+    }
+
+    /// The same change to every widget's background on the surface.
+    func updateBackgrounds(on surface: Surface, _ change: (inout WidgetBackground) -> Void) {
+        update(surface) { layout in
+            layout.updateBackgrounds(change)
+            return true
+        }
+    }
+
+    func setFont(_ font: WidgetFont, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setFont(font, for: id)
+            return true
+        }
+    }
+
+    /// For every widget on the surface at once.
+    func setFont(_ font: WidgetFont, on surface: Surface) {
+        update(surface) { layout in
+            layout.setFont(font)
             return true
         }
     }
