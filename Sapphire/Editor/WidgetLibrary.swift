@@ -13,13 +13,8 @@ struct WidgetLibrary: View {
             Section("Surfaces") {
                 Label("Lock Screen", systemImage: "lock.display")
                     .tag(Surface.lockScreen)
-                HStack {
-                    Label("Desktop", systemImage: "menubar.dock.rectangle")
-                    Spacer()
-                    Text("Soon").font(.caption).foregroundStyle(.secondary)
-                }
-                .foregroundStyle(.secondary)
-                .selectionDisabled()
+                Label("Desktop", systemImage: "menubar.dock.rectangle")
+                    .tag(Surface.desktop)
             }
             Section("Widgets") {
                 ForEach(WidgetCatalog.all) { kind in
@@ -29,7 +24,7 @@ struct WidgetLibrary: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
-            Text("Click a widget to edit it. Drag one onto the lock screen, or click + to add it.")
+            Text("Click a widget to edit it. Drag one onto the \(surfaceName), or click + to add it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(12)

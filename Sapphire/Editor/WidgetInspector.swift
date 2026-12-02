@@ -6,6 +6,7 @@ import SwiftUI
 struct WidgetInspector: View {
     @Environment(LayoutModel.self) private var layouts
     @Environment(LockScreenHost.self) private var lockScreen
+    @Environment(DesktopHost.self) private var desktop
     @Bindable var editor: EditorModel
 
     var body: some View {
@@ -18,10 +19,23 @@ struct WidgetInspector: View {
 
     private var surfaceSettings: some View {
         @Bindable var lockScreen = lockScreen
+        @Bindable var desktop = desktop
         return Form {
-            Section("Lock Screen") {
-                Toggle("Show widgets", isOn: $lockScreen.isEnabled)
-                LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+            switch editor.surface {
+            case .lockScreen:
+                Section("Lock Screen") {
+                    Toggle("Show widgets", isOn: $lockScreen.isEnabled)
+                    LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+                }
+            case .desktop:
+                Section {
+                    Toggle("Show widgets", isOn: $desktop.isEnabled)
+                    LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+                } header: {
+                    Text("Desktop")
+                } footer: {
+                    Text("Widgets sit on the desktop of every display and every Space, behind your windows. A widget covers any desktop icon under it.")
+                }
             }
             Section {
                 let widgets = layouts.document[editor.surface].widgets
@@ -34,11 +48,13 @@ struct WidgetInspector: View {
             } footer: {
                 Text("Turns every widget black and white, or back. Each widget can also be set on its own.")
             }
-            Section {
-                Toggle("Arrange on the lock screen", isOn: $lockScreen.isArranging)
-                    .disabled(!lockScreen.isEnabled)
-            } footer: {
-                Text("Next time you lock your Mac, drag the widgets into place right on the lock screen. Their buttons don't work while you arrange, so this turns off when you unlock.")
+            if editor.surface == .lockScreen {
+                Section {
+                    Toggle("Arrange on the lock screen", isOn: $lockScreen.isArranging)
+                        .disabled(!lockScreen.isEnabled)
+                } footer: {
+                    Text("Next time you lock your Mac, drag the widgets into place right on the lock screen. Their buttons don't work while you arrange, so this turns off when you unlock.")
+                }
             }
             Section {
                 Text("Select a widget to change it, or drag one in from the sidebar.")
@@ -142,17 +158,19 @@ struct WidgetInspector: View {
             } footer: {
                 Text("Little bars in the corner that bounce while something plays and rest when it's paused.")
             }
-            Section {
-                Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
-                    Text("Song and artwork").tag(PrivacyLevel.full)
-                    Text("Just “Playing”").tag(PrivacyLevel.redacted)
-                    Text("Nothing").tag(PrivacyLevel.hidden)
+            if editor.surface == .lockScreen {
+                Section {
+                    Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
+                        Text("Song and artwork").tag(PrivacyLevel.full)
+                        Text("Just “Playing”").tag(PrivacyLevel.redacted)
+                        Text("Nothing").tag(PrivacyLevel.hidden)
+                    }
+                    .pickerStyle(.radioGroup)
+                } header: {
+                    Text("On the Lock Screen")
+                } footer: {
+                    Text("Anyone at your Mac can see the lock screen, so you can show less there.")
                 }
-                .pickerStyle(.radioGroup)
-            } header: {
-                Text("On the Lock Screen")
-            } footer: {
-                Text("Anyone at your Mac can see the lock screen. On the desktop, the widget always shows everything.")
             }
             Section {
                 Toggle("Lyrics", isOn: Binding {

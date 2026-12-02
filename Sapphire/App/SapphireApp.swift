@@ -22,10 +22,10 @@ struct SapphireApp: App {
     var body: some Scene {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
-            MenuBarContent(lockScreen: services.lockScreen, editor: services.editor, lockScreenTest: lockScreenTest,
-                           nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
+            MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor,
+                           lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
             #else
-            MenuBarContent(lockScreen: services.lockScreen, editor: services.editor)
+            MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor)
             #endif
         }
 
@@ -33,6 +33,7 @@ struct SapphireApp: App {
             SettingsView()
                 .environment(services.layouts)
                 .environment(services.lockScreen)
+                .environment(services.desktop)
                 .environment(services.editor)
                 .environment(services.nowPlaying)
                 .environment(services.battery)

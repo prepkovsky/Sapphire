@@ -26,9 +26,9 @@ swift test --package-path Packages/SapphireKit
 ```
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar, AppServices (everything the app runs)
-├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), WidgetPanel, LayoutModel, LockStateMonitor
-├── Editor/               The editor window: widget library, canvas (free placement with alignment guides), inspector
-├── Settings/             Settings window: lock screen preview and switch, About
+├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor
+├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides), inspector
+├── Settings/             Settings window: lock screen and desktop previews and switches, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module

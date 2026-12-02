@@ -5,7 +5,13 @@ import SwiftUI
 /// What the editor's panes share: which surface is open, which widget is selected, and why the last change didn't work.
 @Observable
 final class EditorModel {
-    var surface: Surface = .lockScreen
+    var surface: Surface = .lockScreen {
+        didSet {
+            guard surface != oldValue else { return }
+            selection = nil
+            notice = nil
+        }
+    }
     var selection: WidgetInstance.ID?
     var notice: String?
 

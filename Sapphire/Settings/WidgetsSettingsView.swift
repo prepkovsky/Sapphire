@@ -2,17 +2,29 @@ import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// A glance at the lock screen and its switch. Widgets are arranged and set up in the editor.
+/// A glance at the lock screen and the desktop, and their switches. Widgets are arranged and set up in the editor.
 struct WidgetsSettingsView: View {
     @Environment(LockScreenHost.self) private var lockScreen
+    @Environment(DesktopHost.self) private var desktop
     @Environment(LayoutEditorWindow.self) private var editor
+    @State private var surface = Surface.lockScreen
 
     var body: some View {
         @Bindable var lockScreen = lockScreen
+        @Bindable var desktop = desktop
         Form {
             Section {
-                LayoutPreview(surface: .lockScreen)
-                Toggle("Show widgets on the lock screen", isOn: $lockScreen.isEnabled)
+                Picker("Surface", selection: $surface) {
+                    Text("Lock Screen").tag(Surface.lockScreen)
+                    Text("Desktop").tag(Surface.desktop)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                LayoutPreview(surface: surface)
+                switch surface {
+                case .lockScreen: Toggle("Show widgets on the lock screen", isOn: $lockScreen.isEnabled)
+                case .desktop: Toggle("Show widgets on the desktop", isOn: $desktop.isEnabled)
+                }
             } footer: {
                 HStack {
                     Text("Add, arrange and set up widgets in the editor.")
@@ -37,7 +49,7 @@ struct LayoutPreview: View {
         let space = layouts.space(on: surface)
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                LockScreenBackdrop()
+                SurfaceBackdrop(surface: surface, space: space)
                 ForEach(layouts.shown(on: surface).widgets) { widget in
                     let frame = space.frame(of: widget)
                     WidgetView(widget: widget, surface: surface, isPreview: true)
@@ -51,6 +63,6 @@ struct LayoutPreview: View {
         .aspectRatio(screen.width / screen.height, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .allowsHitTesting(false)
-        .accessibilityLabel("Preview of the lock screen with its widgets")
+        .accessibilityLabel(surface == .lockScreen ? "Preview of the lock screen with its widgets" : "Preview of the desktop with its widgets")
     }
 }

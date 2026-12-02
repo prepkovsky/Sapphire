@@ -107,7 +107,7 @@ final class LockScreenHost {
     private func plan() -> [(widget: WidgetInstance, screen: NSScreen, windowFrame: CGRect)] {
         let layout = layouts.document.lockScreen
         return NSScreen.screens.flatMap { screen in
-            let screenSpace = LayoutSpace.lockScreen(size: screen.frame.size)
+            let screenSpace = screen.layoutSpace(for: .lockScreen)
             let placed = layout.shown(in: screenSpace)
             if placed.widgets.count < layout.widgets.count {
                 log.notice("\(layout.widgets.count - placed.widgets.count, privacy: .public) widgets don't fit on \(screen.localizedName, privacy: .public)")
@@ -116,19 +116,8 @@ final class LockScreenHost {
                 .filter { widget in
                     WidgetCatalog.kind(widget.kind).map { $0.privacy(for: widget, on: .lockScreen) != .hidden } ?? false
                 }
-                .map { ($0, screen, Self.windowFrame(screenSpace.frame(of: $0), on: screen)) }
+                .map { ($0, screen, screen.windowFrame(for: screenSpace.frame(of: $0))) }
         }
-    }
-
-    /// Layout frames have their origin at the screen's top left; AppKit's screen coordinates at the bottom left of
-    /// the main display.
-    private static func windowFrame(_ frame: CGRect, on screen: NSScreen) -> CGRect {
-        CGRect(x: screen.frame.minX + frame.minX, y: screen.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
-    }
-
-    private static func layoutFrame(_ windowFrame: CGRect, on screen: NSScreen) -> CGRect {
-        CGRect(x: windowFrame.minX - screen.frame.minX, y: screen.frame.maxY - windowFrame.maxY,
-               width: windowFrame.width, height: windowFrame.height)
     }
 
     private func show(reason: String) {
@@ -136,7 +125,7 @@ final class LockScreenHost {
         guard let space = prepareSpace() else { return }
         if isArranging {
             for screen in NSScreen.screens {
-                let model = ArrangeOverlayModel(space: .lockScreen(size: screen.frame.size))
+                let model = ArrangeOverlayModel(space: screen.layoutSpace(for: .lockScreen))
                 let panel = WidgetPanel(frame: screen.frame, content: ArrangeOverlayView(model: model))
                 // Clicks go straight through to the lock screen, so the login works as usual.
                 panel.ignoresMouseEvents = true
@@ -146,12 +135,14 @@ final class LockScreenHost {
         }
         for (widget, screen, windowFrame) in plan() {
             let id = widget.id
+            let reference = PanelReference()
             let content: AnyView = isArranging
                 ? AnyView(ArrangeableWidget(widget: widget,
                                             onDrag: { [weak self] in self?.dragChanged(id, on: screen) },
                                             onDrop: { [weak self] in self?.dropped(id, on: screen) }))
-                : AnyView(WidgetView(widget: widget, surface: .lockScreen))
+                : AnyView(WidgetView(widget: widget, surface: .lockScreen, onHiddenChange: reference.widgetHidden))
             let panel = WidgetPanel(frame: windowFrame, content: content.environment(nowPlaying).environment(battery))
+            reference.panel = panel
             panel.hasShadow = WidgetView.castsWindowShadow(widget)
             present(panel, in: space)
             panels.append(panel)
@@ -205,19 +196,19 @@ final class LockScreenHost {
             overlay(on: screen)?.clear()
         }
         guard let entry = entry(id, on: screen), let (snapped, _) = target(of: entry) else { return }
-        let screenSpace = LayoutSpace.lockScreen(size: screen.frame.size)
+        let screenSpace = screen.layoutSpace(for: .lockScreen)
         let moved = layouts.moveWidget(id, to: screenSpace.center(of: snapped.frame), on: .lockScreen, in: screenSpace,
                                        reach: LayoutModel.dropReach)
         if !moved, let current = self.entry(id, on: screen) {
-            current.panel.setFrame(Self.windowFrame(screenSpace.frame(of: current.widget), on: screen), display: true, animate: true)
+            current.panel.setFrame(screen.windowFrame(for: screenSpace.frame(of: current.widget)), display: true, animate: true)
         }
     }
 
     /// Where the dragged widget's window would land on its screen, lined up with the guides unless ⌘ is held.
     private func target(of entry: Entry) -> (snapped: SnapResult, fits: Bool)? {
-        let screenSpace = LayoutSpace.lockScreen(size: entry.screen.frame.size)
+        let screenSpace = entry.screen.layoutSpace(for: .lockScreen)
         let layout = layouts.document.lockScreen.shown(in: screenSpace)
-        return layout.dragTarget(for: entry.widget.id, at: Self.layoutFrame(entry.panel.frame, on: entry.screen),
+        return layout.dragTarget(for: entry.widget.id, at: entry.screen.layoutFrame(for: entry.panel.frame),
                                  in: screenSpace, snapping: !NSEvent.modifierFlags.contains(.command))
     }
 

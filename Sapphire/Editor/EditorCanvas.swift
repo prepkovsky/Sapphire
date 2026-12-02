@@ -3,9 +3,9 @@ import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// The lock screen at a larger scale, for arranging widgets by hand. Widgets are dragged anywhere, resized by their
-/// corner, or dropped in from the library. While dragging, they line up with guides, unless ⌘ is held, and stay off
-/// the clock and the login, which light up.
+/// The lock screen or the desktop at a larger scale, for arranging widgets by hand. Widgets are dragged anywhere,
+/// resized by their corner, or dropped in from the library. While dragging, they line up with guides, unless ⌘ is
+/// held, and stay off what they mustn't cover, which lights up: the clock and the login, or the menu bar and the Dock.
 struct EditorCanvas: View {
     @Environment(LayoutModel.self) private var layouts
     @Bindable var editor: EditorModel
@@ -74,7 +74,7 @@ struct EditorCanvas: View {
         let view = CanvasSpace(layout: layouts.shown(on: surface), space: layouts.space(on: surface), scale: scale)
 
         return ZStack(alignment: .topLeading) {
-            LockScreenBackdrop()
+            SurfaceBackdrop(surface: surface, space: view.space)
                 .frame(width: screen.width, height: screen.height)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
@@ -101,9 +101,9 @@ struct EditorCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The clock and the login, which widgets keep clear of, while something is being dragged.
+    /// What widgets keep clear of, while something is being dragged.
     private func blockedZones(_ view: CanvasSpace) -> some View {
-        ForEach(Array(view.space.blocked.enumerated()), id: \.offset) { _, zone in
+        ForEach(Array((view.space.blocked + view.space.outsideArea).enumerated()), id: \.offset) { _, zone in
             let frame = view.scaled(zone)
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.red.opacity(0.22))

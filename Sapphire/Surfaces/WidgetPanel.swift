@@ -30,6 +30,17 @@ final class WidgetPanel: NSPanel {
     }
 }
 
+/// A widget's window, for its content to reach once both exist, without keeping it alive.
+final class PanelReference {
+    weak var panel: WidgetPanel?
+
+    /// For a widget that hid itself, such as Now Playing with nothing loaded: its window lets clicks through to
+    /// what's behind it until it comes back.
+    func widgetHidden(_ hidden: Bool) {
+        panel?.ignoresMouseEvents = hidden
+    }
+}
+
 /// Widget windows are never key, so without this the first click would be swallowed instead of pressing the button.
 final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

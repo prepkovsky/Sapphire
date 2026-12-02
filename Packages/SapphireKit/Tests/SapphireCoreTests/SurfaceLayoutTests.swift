@@ -169,3 +169,39 @@ struct AlignmentGuideTests {
         #expect(result.verticalGuides.isEmpty && result.horizontalGuides.isEmpty)
     }
 }
+
+struct DesktopSpaceTests {
+    /// A 1000 × 600 pt desktop with a 37 pt menu bar at the top and a 70 pt Dock at the bottom.
+    private let space = LayoutSpace.desktop(size: CGSize(width: 1000, height: 600),
+                                            visibleArea: CGRect(x: 0, y: 37, width: 1000, height: 493))
+
+    @Test func keepsClearOfTheMenuBarAndTheDock() {
+        let layout = SurfaceLayout()
+        #expect(!layout.canPlace(CGRect(x: 100, y: 20, width: 176, height: 176), in: space))
+        #expect(layout.canPlace(CGRect(x: 100, y: 45, width: 176, height: 176), in: space))
+        #expect(layout.canPlace(CGRect(x: 100, y: 346, width: 176, height: 176), in: space))
+        #expect(!layout.canPlace(CGRect(x: 100, y: 360, width: 176, height: 176), in: space))
+    }
+
+    @Test func knowsWhatsOutsideTheVisibleArea() {
+        #expect(space.outsideArea == [CGRect(x: 0, y: 0, width: 1000, height: 37), CGRect(x: 0, y: 530, width: 1000, height: 70)])
+        #expect(LayoutSpace(size: space.size).outsideArea.isEmpty)
+    }
+
+    @Test func guidesAndNewWidgetsKeepInFromTheVisibleArea() {
+        let snapped = space.snap(CGRect(x: 30, y: 72, width: 176, height: 176), to: [])
+        #expect(snapped.frame.origin == CGPoint(x: 32, y: 69))
+        #expect(snapped.horizontalGuides == [69])
+        let first = SurfaceLayout().firstFreeCenter(for: .small, in: space).map { space.frame(of: .small, at: $0) }
+        #expect(first?.origin == CGPoint(x: 32, y: 69))
+    }
+
+    @Test func movesWidgetsOutFromUnderTheDock() throws {
+        let underDock = WidgetInstance(kind: "clock", size: .small,
+                                       center: space.center(of: CGRect(x: 100, y: 400, width: 176, height: 176)))
+        let shown = SurfaceLayout(widgets: [underDock]).shown(in: space)
+        let frame = try #require(shown.widgets.first.map(space.frame(of:)))
+        #expect(frame.minX == 100)
+        #expect(frame.maxY <= 522)
+    }
+}

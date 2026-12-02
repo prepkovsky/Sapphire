@@ -55,12 +55,12 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
         return nearest.map { space.center(of: CGRect(origin: $0.corner, size: wanted.size)) }
     }
 
-    /// The first place `size` fits, going along rows from the top left, starting at the screen's inset edge.
+    /// The first place `size` fits, going along rows from the top left, starting at the area's inset edge.
     public func firstFreeCenter(for size: WidgetSize, in space: LayoutSpace) -> RelativePoint? {
         let points = size.points
-        let inset = LayoutSpace.edgeInset
-        for y in stride(from: inset, through: space.size.height - inset - points.height, by: 8) {
-            for x in stride(from: inset, through: space.size.width - inset - points.width, by: 8) {
+        let area = space.area.insetBy(dx: LayoutSpace.edgeInset, dy: LayoutSpace.edgeInset)
+        for y in stride(from: area.minY, through: area.maxY - points.height, by: 8) {
+            for x in stride(from: area.minX, through: area.maxX - points.width, by: 8) {
                 let frame = CGRect(origin: CGPoint(x: x, y: y), size: points)
                 if canPlace(frame, in: space) { return space.center(of: frame) }
             }

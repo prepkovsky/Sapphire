@@ -72,10 +72,11 @@ final class LayoutModel {
         return true
     }
 
-    /// The main display as widgets are placed on it: on the lock screen, with the clock and login kept clear.
-    /// Other displays nudge or leave out whatever doesn't fit when they show the layout.
+    /// The main display as widgets are placed on it: on the lock screen, with the clock and login kept clear, and
+    /// on the desktop, the menu bar and the Dock. Other displays nudge or leave out whatever doesn't fit when they
+    /// show the layout.
     func space(on surface: Surface) -> LayoutSpace {
-        surface == .lockScreen ? .lockScreen(size: Self.mainScreenSize) : LayoutSpace(size: Self.mainScreenSize)
+        Self.mainScreen?.layoutSpace(for: surface) ?? LayoutSpace(size: Self.mainScreenSize)
     }
 
     /// The surface's widgets where the main display shows them.
@@ -84,7 +85,13 @@ final class LayoutModel {
     }
 
     static var mainScreenSize: CGSize {
-        NSScreen.main?.frame.size ?? CGSize(width: 1470, height: 956)
+        mainScreen?.frame.size ?? CGSize(width: 1470, height: 956)
+    }
+
+    /// The display with the menu bar, which layouts are made on. Not `NSScreen.main`, which follows the key window
+    /// from display to display.
+    static var mainScreen: NSScreen? {
+        NSScreen.screens.first
     }
 
     private func save() {

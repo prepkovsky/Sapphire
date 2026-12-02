@@ -16,14 +16,19 @@ struct DefaultLayoutTests {
     @Test(arguments: screens)
     func desktopWidgetsFit(screen: CGSize) {
         let layout = DefaultLayouts.desktop
-        #expect(layout.shown(in: LayoutSpace(size: screen)).widgets.count == layout.widgets.count)
+        #expect(layout.shown(in: Self.desktop(screen)).widgets.count == layout.widgets.count)
     }
 
     @Test func fitExactlyOnTheScreenTheyWereMadeFor() {
         let screen = CGSize(width: 1470, height: 956)
         let lockScreen = DefaultLayouts.lockScreen, desktop = DefaultLayouts.desktop
         #expect(lockScreen.normalized(in: .lockScreen(size: screen)) == lockScreen)
-        #expect(desktop.normalized(in: LayoutSpace(size: screen)) == desktop)
+        #expect(desktop.normalized(in: Self.desktop(screen)) == desktop)
+    }
+
+    /// Under a notched MacBook's 37 pt menu bar, with a Dock of 70 pt at the bottom.
+    private static func desktop(_ screen: CGSize) -> LayoutSpace {
+        .desktop(size: screen, visibleArea: CGRect(x: 0, y: 37, width: screen.width, height: screen.height - 37 - 70))
     }
 
     @Test func defaultLayoutsKeepEveryWidget() {

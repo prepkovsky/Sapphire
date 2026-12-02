@@ -15,6 +15,8 @@ public struct WidgetView: View {
     let isPreview: Bool
     /// Fades a widget that has hidden itself rather than removing it, so it can still be arranged.
     let fadesWhenHidden: Bool
+    /// Tells the host when the widget hides itself or comes back, so its window can let clicks through meanwhile.
+    let onHiddenChange: (@MainActor (Bool) -> Void)?
     /// Set by the widget when it has nothing to show and was asked to disappear then.
     @State private var hidesItself = false
     @State private var appearedAt: Date?
@@ -22,11 +24,13 @@ public struct WidgetView: View {
     /// Previews, which are scaled down, draw their background without blurring what's behind the window: the blur
     /// is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has hidden
     /// itself, rather than leave a gap, so it can still be arranged; `fadesWhenHidden` does that on a real surface.
-    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false, fadesWhenHidden: Bool? = nil) {
+    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false, fadesWhenHidden: Bool? = nil,
+                onHiddenChange: (@MainActor (Bool) -> Void)? = nil) {
         self.widget = widget
         self.surface = surface
         self.isPreview = isPreview
         self.fadesWhenHidden = fadesWhenHidden ?? isPreview
+        self.onHiddenChange = onHiddenChange
     }
 
     public var body: some View {
@@ -37,6 +41,7 @@ public struct WidgetView: View {
                 // playing doesn't flash the widget. The first update from a player can take a moment to arrive.
                 let isSettling = appearedAt.map { Date.now.timeIntervalSince($0) < 1 } ?? true
                 withAnimation(isSettling ? nil : .easeInOut(duration: 0.4)) { hidesItself = hidden }
+                onHiddenChange?(hidden)
             }
             .opacity(hidesItself ? (fadesWhenHidden ? 0.4 : 0) : 1)
             .overlay {

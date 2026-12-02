@@ -16,12 +16,15 @@ final class LayoutEditorWindow {
     @ObservationIgnored private let nowPlaying: NowPlayingState
     @ObservationIgnored private let battery: BatteryState
     @ObservationIgnored private let lockScreen: LockScreenHost
+    @ObservationIgnored private let desktop: DesktopHost
 
-    init(layouts: LayoutModel, nowPlaying: NowPlayingState, battery: BatteryState, lockScreen: LockScreenHost) {
+    init(layouts: LayoutModel, nowPlaying: NowPlayingState, battery: BatteryState, lockScreen: LockScreenHost,
+         desktop: DesktopHost) {
         self.layouts = layouts
         self.nowPlaying = nowPlaying
         self.battery = battery
         self.lockScreen = lockScreen
+        self.desktop = desktop
     }
 
     func show() {
@@ -43,7 +46,8 @@ final class LayoutEditorWindow {
             .environment(layouts)
             .environment(nowPlaying)
             .environment(battery)
-            .environment(lockScreen))
+            .environment(lockScreen)
+            .environment(desktop))
         // Lets SwiftUI put the sidebar and inspector buttons in the window's toolbar.
         hostingView.sceneBridgingOptions = [.toolbars, .title]
         window.contentView = hostingView

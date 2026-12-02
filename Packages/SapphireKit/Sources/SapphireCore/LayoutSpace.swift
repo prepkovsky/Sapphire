@@ -18,15 +18,19 @@ public struct RelativePoint: Hashable, Codable, Sendable {
 public struct LayoutSpace: Hashable, Sendable {
     public var size: CGSize
     public var blocked: [CGRect]
+    /// The part of the screen widgets go in: all of it, or on the desktop, what the menu bar and the Dock leave.
+    /// Guides and new widgets keep in from its edges rather than the screen's.
+    public var area: CGRect
 
     /// Widgets stay at least this far inside the screen's edges.
     public static let margin: CGFloat = 8
     /// How far in from the screen's edges guides line widgets up, and where new widgets go.
     public static let edgeInset: CGFloat = 32
 
-    public init(size: CGSize, blocked: [CGRect] = []) {
+    public init(size: CGSize, blocked: [CGRect] = [], area: CGRect? = nil) {
         self.size = size
         self.blocked = blocked
+        self.area = area?.intersection(CGRect(origin: .zero, size: size)) ?? CGRect(origin: .zero, size: size)
     }
 
     /// A lock screen of `size`, with its clock and login blocked.
@@ -34,7 +38,23 @@ public struct LayoutSpace: Hashable, Sendable {
         LayoutSpace(size: size, blocked: LockScreenSafeZones.rects(in: size))
     }
 
+    /// A desktop of `size` where widgets keep to `visibleArea`, the part the menu bar and the Dock leave, which
+    /// would otherwise cover them.
+    public static func desktop(size: CGSize, visibleArea: CGRect) -> LayoutSpace {
+        LayoutSpace(size: size, area: visibleArea)
+    }
+
     public var bounds: CGRect { CGRect(origin: .zero, size: size) }
+
+    /// The parts of the screen outside `area`, such as the menu bar and the Dock.
+    public var outsideArea: [CGRect] {
+        [
+            CGRect(x: 0, y: 0, width: size.width, height: area.minY),
+            CGRect(x: 0, y: area.maxY, width: size.width, height: size.height - area.maxY),
+            CGRect(x: 0, y: area.minY, width: area.minX, height: area.height),
+            CGRect(x: area.maxX, y: area.minY, width: size.width - area.maxX, height: area.height),
+        ].filter { !$0.isEmpty }
+    }
 
     public func frame(of widget: WidgetInstance) -> CGRect {
         frame(of: widget.size, at: widget.center)
@@ -53,17 +73,18 @@ public struct LayoutSpace: Hashable, Sendable {
                       y: size.height > 0 ? frame.midY / size.height : 0.5)
     }
 
-    /// Whether a widget may be here as far as the screen goes: inside its edges and clear of what's blocked.
+    /// Whether a widget may be here as far as the screen goes: inside its area and clear of what's blocked.
     /// Other widgets are `SurfaceLayout`'s concern.
     public func allows(_ frame: CGRect) -> Bool {
-        bounds.insetBy(dx: Self.margin, dy: Self.margin).contains(frame) && !blocked.contains { $0.overlaps(frame) }
+        area.insetBy(dx: Self.margin, dy: Self.margin).contains(frame) && !blocked.contains { $0.overlaps(frame) }
     }
 
-    /// Where the top-left corner of something of `size` can go and stay on the screen.
+    /// Where the top-left corner of something of `size` can go and stay in the area.
     func cornerRange(for size: CGSize) -> (x: ClosedRange<CGFloat>, y: ClosedRange<CGFloat>)? {
-        let maxX = self.size.width - Self.margin - size.width, maxY = self.size.height - Self.margin - size.height
-        guard maxX >= Self.margin, maxY >= Self.margin else { return nil }
-        return (Self.margin...maxX, Self.margin...maxY)
+        let minX = area.minX + Self.margin, maxX = area.maxX - Self.margin - size.width
+        let minY = area.minY + Self.margin, maxY = area.maxY - Self.margin - size.height
+        guard maxX >= minX, maxY >= minY else { return nil }
+        return (minX...maxX, minY...maxY)
     }
 }
 
@@ -89,20 +110,20 @@ extension LayoutSpace {
     public static let snapDistance: CGFloat = 8
 
     /// Moves `frame` by up to `snapDistance` on each axis, so its edges or centre line up with another widget's,
-    /// the middle of the screen or its inset edges, or sit the standard gap from a neighbour. Each axis snaps to
+    /// the middle of the area or its inset edges, or sit the standard gap from a neighbour. Each axis snaps to
     /// whatever is nearest.
     public func snap(_ frame: CGRect, to others: [CGRect]) -> SnapResult {
         let gap = SurfaceMetrics.spacing
         let x = Self.nearest(
             edges: (frame.minX, frame.midX, frame.maxX),
-            leading: [Self.edgeInset] + others.flatMap { [$0.minX, $0.maxX + gap] },
-            middle: [size.width / 2] + others.map(\.midX),
-            trailing: [size.width - Self.edgeInset] + others.flatMap { [$0.maxX, $0.minX - gap] })
+            leading: [area.minX + Self.edgeInset] + others.flatMap { [$0.minX, $0.maxX + gap] },
+            middle: [area.midX] + others.map(\.midX),
+            trailing: [area.maxX - Self.edgeInset] + others.flatMap { [$0.maxX, $0.minX - gap] })
         let y = Self.nearest(
             edges: (frame.minY, frame.midY, frame.maxY),
-            leading: [Self.edgeInset] + others.flatMap { [$0.minY, $0.maxY + gap] },
-            middle: [size.height / 2] + others.map(\.midY),
-            trailing: [size.height - Self.edgeInset] + others.flatMap { [$0.maxY, $0.minY - gap] })
+            leading: [area.minY + Self.edgeInset] + others.flatMap { [$0.minY, $0.maxY + gap] },
+            middle: [area.midY] + others.map(\.midY),
+            trailing: [area.maxY - Self.edgeInset] + others.flatMap { [$0.maxY, $0.minY - gap] })
         return SnapResult(frame: frame.offsetBy(dx: x?.shift ?? 0, dy: y?.shift ?? 0),
                           verticalGuides: x.map { [$0.line] } ?? [],
                           horizontalGuides: y.map { [$0.line] } ?? [])
