@@ -18,18 +18,18 @@ public struct WidgetBackground: Hashable, Codable, Sendable {
     public var style: Style
     /// Laid over the background, or the colour of a solid one. Its opacity is how strong it is.
     public var tint: RGBAColor?
-    /// How much black is laid over everything, from 0 to 1. Only for drawing a monochrome widget (see
-    /// `drawn(monochrome:)`); never saved.
-    public var shade: Double = 0
+    /// Drawn as neutral glass whatever the style: a light blur under a soft white sheen, a thin white edge and a
+    /// drop shadow. Only for drawing a monochrome widget (see `drawn(monochrome:)`); never saved.
+    public var isNeutralGlass = false
 
     private enum CodingKeys: String, CodingKey {
         case style, tint
     }
 
-    public init(style: Style = .frosted, tint: RGBAColor? = nil, shade: Double = 0) {
+    public init(style: Style = .frosted, tint: RGBAColor? = nil, isNeutralGlass: Bool = false) {
         self.style = style
         self.tint = tint
-        self.shade = shade
+        self.isNeutralGlass = isNeutralGlass
     }
 
     public static let standard = WidgetBackground()
@@ -37,25 +37,16 @@ public struct WidgetBackground: Hashable, Codable, Sendable {
     /// A solid background without a tint of its own.
     public static let defaultSolidColor = RGBAColor(red: 0.11, green: 0.11, blue: 0.12, opacity: 0.92)
 
-    /// How much black covers a monochrome widget's glass: enough that it reads as black glass rather than a
-    /// darker wallpaper, while still letting some of it through.
-    public static let monochromeShade = 0.65
-
-    /// The background as it's drawn. A monochrome widget's own tint or colour gives way to black: glass gets a black
-    /// layer over it, still a little see-through, and a solid background goes dark. The widget keeps its own, for
-    /// when monochrome is turned off.
+    /// The background as it's drawn. A monochrome widget has neutral glass instead of its own style and tint,
+    /// unless it has no background at all. The widget keeps its own, for when monochrome is turned off.
     public func drawn(monochrome: Bool) -> WidgetBackground {
-        guard monochrome else { return self }
-        switch style {
-        case .frosted, .glass, .clear: return WidgetBackground(style: style, shade: Self.monochromeShade)
-        case .solid: return WidgetBackground(style: .solid, tint: Self.defaultSolidColor)
-        case .none: return WidgetBackground(style: .none)
-        }
+        guard monochrome, style != .none else { return self }
+        return WidgetBackground(style: style, isNeutralGlass: true)
     }
 
     /// Whether dark text reads better than white: on a light tint that covers most of what's behind it.
     public var prefersDarkContent: Bool {
-        guard style != .none, shade < 0.5, let tint else { return false }
+        guard style != .none, !isNeutralGlass, let tint else { return false }
         return tint.luminance > 0.6 && tint.opacity >= (style == .solid ? 0.5 : 0.65)
     }
 }

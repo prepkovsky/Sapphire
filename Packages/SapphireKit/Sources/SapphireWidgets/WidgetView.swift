@@ -75,13 +75,29 @@ public struct WidgetView: View {
         .background { CardBackground(background: background, isPreview: isPreview) }
         .clipShape(shape)
         .overlay {
-            if let edge = edgeOpacity {
+            if background.isNeutralGlass {
+                // A soft rim, brightest where light would catch the top edge of the glass.
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.02)],
+                                                  startPoint: .top, endPoint: .bottom))
+            } else if let edge = edgeOpacity {
                 shape.strokeBorder(.white.opacity(edge))
             }
+        }
+        // Neutral glass sits on a soft shadow. A window's edge would cut a drawn shadow off, so on the lock screen
+        // and the desktop the window casts it instead (see `castsWindowShadow`).
+        .shadow(color: .black.opacity(isPreview && background.isNeutralGlass ? 0.25 : 0), radius: 14, y: 14)
+        .background {
+            if !isPreview, background.isNeutralGlass { WindowShadowRefresher(isHidden: hidesItself) }
         }
         .foregroundStyle(Color.primary)
         .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
         .environment(\.isWidgetPreview, isPreview)
+    }
+
+    /// Whether a widget's window should cast a shadow: under neutral glass, which the card can't draw itself
+    /// without the window's edge cutting it off.
+    public static func castsWindowShadow(_ widget: WidgetInstance) -> Bool {
+        (widget.background ?? .standard).drawn(monochrome: widget.isMonochrome).isNeutralGlass
     }
 
     /// A faint rim around the card; brighter on glass, which has no colour of its own to show its edge.
@@ -94,18 +110,32 @@ public struct WidgetView: View {
     }
 }
 
-/// What the card's content sits on: the style the user picked, with their tint, or for a monochrome widget a black
-/// layer over it (see `WidgetBackground.drawn(monochrome:)`). Glass stays a little see-through either way: what
-/// shows through it can't be greyed without the blur turning solid.
+/// What the card's content sits on: the style the user picked, with their tint, or for a monochrome widget neutral
+/// glass (see `WidgetBackground.drawn(monochrome:)`).
 struct CardBackground: View {
     let background: WidgetBackground
     let isPreview: Bool
 
     var body: some View {
-        styled
-            .overlay {
-                if background.shade > 0 { Color.black.opacity(background.shade) }
+        if background.isNeutralGlass {
+            neutralGlass
+        } else {
+            styled
+        }
+    }
+
+    /// A light blur, greyed a little, under a soft white sheen that fades towards the bottom. macOS's blur can't be
+    /// made lighter, so it's drawn partly see-through, letting some of the sharp background show.
+    private var neutralGlass: some View {
+        ZStack {
+            if isPreview {
+                Color.white.opacity(0.06)
+            } else {
+                BlurBackground(alpha: 0.7)
             }
+            Color(white: 0.5).opacity(0.22)
+            LinearGradient(colors: [.white.opacity(0.13), .white.opacity(0)], startPoint: .top, endPoint: .bottom)
+        }
     }
 
     @ViewBuilder
@@ -129,7 +159,7 @@ struct CardBackground: View {
                     if isPreview {
                         Color.white.opacity(background.style == .clear ? 0.04 : 0.1)
                     } else {
-                        BlurBackground().opacity(background.style == .clear ? 0.45 : 0.75)
+                        BlurBackground(alpha: background.style == .clear ? 0.45 : 0.75)
                     }
                     tintLayer
                 }
@@ -198,15 +228,39 @@ extension RGBAColor {
 /// Blurs whatever is behind the window: the lock screen or the wallpaper. Kept active even though widget windows
 /// never become key, which would otherwise turn the blur off.
 struct BlurBackground: NSViewRepresentable {
+    /// Below 1, some of the sharp background shows through, which reads as a lighter blur.
+    var alpha: CGFloat = 1
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .hudWindow
         view.blendingMode = .behindWindow
         view.state = .active
+        view.alphaValue = alpha
         return view
     }
 
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.alphaValue = alpha
+    }
+}
+
+/// A window's shadow follows what it drew when the shadow was last worked out, so this has it worked out again
+/// after the widget hides or comes back, once the fade is over.
+private struct WindowShadowRefresher: NSViewRepresentable {
+    let isHidden: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        NSView()
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        _ = isHidden
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            view.window?.invalidateShadow()
+        }
+    }
 }
 
 /// Liquid Glass over whatever is behind the window, tinted if the user picked a tint.

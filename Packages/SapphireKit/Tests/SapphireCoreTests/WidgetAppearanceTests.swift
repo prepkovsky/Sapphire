@@ -60,10 +60,10 @@ struct WidgetAppearanceTests {
     }
 
     @Test func neverSavesTheShade() throws {
-        let data = try JSONEncoder().encode(WidgetBackground(style: .glass, shade: 0.65))
+        let data = try JSONEncoder().encode(WidgetBackground(style: .glass, isNeutralGlass: true))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(object["shade"] == nil)
-        #expect(try JSONDecoder().decode(WidgetBackground.self, from: data).shade == 0)
+        #expect(object["isNeutralGlass"] == nil)
+        #expect(try JSONDecoder().decode(WidgetBackground.self, from: data).isNeutralGlass == false)
     }
 
     @Test func savesMonochromeOnlyWhenOn() throws {
@@ -90,20 +90,21 @@ struct WidgetAppearanceTests {
         #expect(!layout.widgets.contains { $0.isMonochrome })
     }
 
-    @Test func monochromeSwapsTheTintForBlack() {
+    @Test func monochromeSwapsTheBackgroundForNeutralGlass() {
         let orange = RGBAColor(red: 1, green: 0.5, blue: 0, opacity: 0.4)
-        // Glass keeps its style, so it stays a little see-through, under black instead of the orange tint.
         let glass = WidgetBackground(style: .clear, tint: orange)
-        #expect(glass.drawn(monochrome: true) == WidgetBackground(style: .clear, shade: WidgetBackground.monochromeShade))
+        let drawn = glass.drawn(monochrome: true)
+        #expect(drawn.isNeutralGlass)
+        #expect(drawn.tint == nil)
         #expect(glass.drawn(monochrome: false) == glass)
-        #expect(WidgetBackground.standard.drawn(monochrome: true).shade == WidgetBackground.monochromeShade)
-        // Under black, even a light tint keeps the text white.
-        #expect(!WidgetBackground(style: .glass, tint: RGBAColor(red: 1, green: 1, blue: 1, opacity: 0.9), shade: 0.65).prefersDarkContent)
+        #expect(WidgetBackground.standard.drawn(monochrome: true).isNeutralGlass)
+        // A light solid colour has dark text; as neutral glass, the text is white.
         let cream = WidgetBackground(style: .solid, tint: RGBAColor(red: 0.96, green: 0.94, blue: 0.9))
         #expect(cream.prefersDarkContent)
-        #expect(cream.drawn(monochrome: true) == WidgetBackground(style: .solid, tint: WidgetBackground.defaultSolidColor))
+        #expect(cream.drawn(monochrome: true).isNeutralGlass)
         #expect(!cream.drawn(monochrome: true).prefersDarkContent)
-        #expect(WidgetBackground(style: .none, tint: orange).drawn(monochrome: true).tint == nil)
+        // No background stays no background.
+        #expect(!WidgetBackground(style: .none).drawn(monochrome: true).isNeutralGlass)
     }
 
     @Test func darkensTextOnlyOnLightBackgrounds() {

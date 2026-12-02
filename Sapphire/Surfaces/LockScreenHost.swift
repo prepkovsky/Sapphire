@@ -152,6 +152,7 @@ final class LockScreenHost {
                                             onDrop: { [weak self] in self?.dropped(id, on: screen) }))
                 : AnyView(WidgetView(widget: widget, surface: .lockScreen))
             let panel = WidgetPanel(frame: windowFrame, content: content.environment(nowPlaying).environment(battery))
+            panel.hasShadow = WidgetView.castsWindowShadow(widget)
             present(panel, in: space)
             panels.append(panel)
             entries.append(Entry(panel: panel, widget: widget, screen: screen))

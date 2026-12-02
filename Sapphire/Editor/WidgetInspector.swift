@@ -93,7 +93,7 @@ struct WidgetInspector: View {
             } footer: {
                 let background = widget.background ?? .standard
                 if widget.isMonochrome, background.style != .none {
-                    Text(background.style.summary + " While the widget is monochrome, it's black instead of tinted, and glass stays a little see-through.")
+                    Text(background.style.summary + " While the widget is monochrome, it's neutral glass instead: a light blur with a soft white sheen.")
                 } else {
                     Text(background.style.summary
                          + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
@@ -106,7 +106,7 @@ struct WidgetInspector: View {
                     layouts.setMonochrome(isOn, for: widget.id, on: editor.surface)
                 })
             } footer: {
-                Text("Black and white: artwork goes grey, coloured details take the text's colour, and the background turns black, still a little see-through on glass. Your tint comes back when you turn this off.")
+                Text("Black and white: artwork goes grey, coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off.")
             }
             options(for: widget)
             Section {
