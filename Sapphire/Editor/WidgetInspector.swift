@@ -60,6 +60,24 @@ struct WidgetInspector: View {
                     .labelsHidden()
                 }
             }
+            if let kind, kind.variants(for: widget.size).count > 1 {
+                Section {
+                    LayoutPicker(widget: widget, kind: kind, surface: editor.surface)
+                } header: {
+                    Text("Layout")
+                } footer: {
+                    Text("Each size remembers its own layout.")
+                }
+            }
+            Section {
+                BackgroundControls(widget: widget, surface: editor.surface)
+            } header: {
+                Text("Background")
+            } footer: {
+                let background = widget.background ?? .standard
+                Text(background.style.summary
+                     + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
+            }
             options(for: widget)
             Section {
                 Button("Remove Widget", role: .destructive) {
@@ -86,6 +104,15 @@ struct WidgetInspector: View {
                 Text("Hides when no app has a song or video loaded, for example after quitting Spotify or closing the YouTube tab, and comes back when one plays. A paused song keeps it, so you can play it again.")
             }
             Section {
+                Toggle("Playing bars", isOn: Binding {
+                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).showsPlayingBars } ?? true
+                } set: { shows in
+                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.showsPlayingBars = shows }
+                })
+            } footer: {
+                Text("Little bars in the corner that bounce while something plays and rest when it's paused.")
+            }
+            Section {
                 Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
                     Text("Song and artwork").tag(PrivacyLevel.full)
                     Text("Just “Playing”").tag(PrivacyLevel.redacted)
@@ -103,10 +130,10 @@ struct WidgetInspector: View {
                 } set: { shows in
                     layouts.setShowsLyrics(shows, for: widget.id, on: editor.surface)
                 })
-                .disabled(widget.size == .small)
+                .disabled(!LayoutModel.hasRoomForLyrics(widget))
             } footer: {
-                Text(widget.size == .small
-                     ? "Small widgets have no room for lyrics."
+                Text(!LayoutModel.hasRoomForLyrics(widget)
+                     ? (widget.size == .small ? "Small widgets have no room for lyrics." : "This layout has no room for lyrics.")
                      : "Shows the line being sung. Lyrics come from LRCLIB (lrclib.net), which receives each new song's title, artist, album and length.")
             }
         case ClockWidget.kind:

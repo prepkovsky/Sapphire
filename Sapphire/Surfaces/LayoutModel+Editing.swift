@@ -91,6 +91,22 @@ extension LayoutModel {
         }
     }
 
+    /// Picks a layout for the widget's current size.
+    func setVariant(_ variant: String, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setVariant(variant, for: id)
+            return true
+        }
+    }
+
+    /// `nil` goes back to the standard background.
+    func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setBackground(background == .standard ? nil : background, for: id)
+            return true
+        }
+    }
+
     /// A widget's options as its own type, or the defaults if they don't decode.
     static func options<Widget: SapphireWidget>(of widget: WidgetInstance, as type: Widget.Type) -> Widget.Options {
         (try? widget.options.decode(Widget.Options.self)) ?? Widget.defaultOptions
@@ -109,9 +125,14 @@ extension LayoutModel {
         }
     }
 
-    /// Whether a Now Playing widget shows lyrics. Small ones never do.
+    /// Whether a Now Playing widget shows lyrics: they're turned on, and its size and layout have room for them.
     static func showsLyrics(_ widget: WidgetInstance) -> Bool {
-        widget.kind == NowPlayingWidget.kind && widget.size != .small && options(of: widget, as: NowPlayingWidget.self).showsLyrics
+        hasRoomForLyrics(widget) && options(of: widget, as: NowPlayingWidget.self).showsLyrics
+    }
+
+    static func hasRoomForLyrics(_ widget: WidgetInstance) -> Bool {
+        guard widget.kind == NowPlayingWidget.kind, let kind = WidgetCatalog.kind(widget.kind) else { return false }
+        return NowPlayingWidget.hasRoomForLyrics(size: widget.size, variant: kind.variant(of: widget))
     }
 
     func setShowsLyrics(_ shows: Bool, for id: WidgetInstance.ID, on surface: Surface) {

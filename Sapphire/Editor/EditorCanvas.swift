@@ -221,6 +221,17 @@ struct EditorCanvas: View {
 
     @ViewBuilder
     private func menu(for widget: WidgetInstance) -> some View {
+        if let kind = WidgetCatalog.kind(widget.kind), kind.variants(for: widget.size).count > 1 {
+            Picker("Layout", selection: Binding {
+                kind.variant(of: layouts.widget(widget.id, on: surface) ?? widget)
+            } set: { variant in
+                layouts.setVariant(variant, for: widget.id, on: surface)
+            }) {
+                ForEach(kind.variants(for: widget.size)) { variant in
+                    Text(variant.displayName).tag(variant.id)
+                }
+            }
+        }
         if let kind = WidgetCatalog.kind(widget.kind), kind.sizes.count > 1 {
             Picker("Size", selection: Binding {
                 layouts.widget(widget.id, on: surface)?.size ?? widget.size
@@ -283,10 +294,13 @@ private struct EditorGrid {
 /// Roughly what macOS draws on the lock screen, at full size: a dark backdrop, the date and time at the top, and the
 /// avatar and password prompt at the bottom. Shows what widgets keep clear of.
 struct LockScreenBackdrop: View {
+    /// A stand-in for the wallpaper, also behind the layout thumbnails.
+    static let wallpaper = LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.32), Color(red: 0.04, green: 0.05, blue: 0.11)],
+                                          startPoint: .top, endPoint: .bottom)
+
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.32), Color(red: 0.04, green: 0.05, blue: 0.11)],
-                           startPoint: .top, endPoint: .bottom)
+            Self.wallpaper
             VStack(spacing: 0) {
                 Text(.now, format: .dateTime.weekday(.wide).day().month(.wide))
                     .font(.system(size: 22, weight: .semibold))

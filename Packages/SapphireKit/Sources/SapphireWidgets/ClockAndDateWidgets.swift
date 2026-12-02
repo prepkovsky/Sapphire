@@ -17,14 +17,19 @@ public struct ClockWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
 
+    public static func variants(for size: WidgetSize) -> [WidgetVariant] {
+        [WidgetVariant("digital", "Digital"), WidgetVariant("analog", "Analog")]
+    }
+
     public static func makeView(options: Options, context: WidgetContext) -> some View {
-        ClockView(options: options, size: context.size)
+        ClockView(options: options, size: context.size, isAnalog: context.variant == "analog")
     }
 }
 
 struct ClockView: View {
     let options: ClockWidget.Options
     let size: WidgetSize
+    let isAnalog: Bool
 
     var body: some View {
         // Redraws once a minute, on the minute, unless seconds are shown.
@@ -35,19 +40,91 @@ struct ClockView: View {
         }
     }
 
+    @ViewBuilder
     private func content(at date: Date) -> some View {
-        let time = options.showsSeconds ? Date.FormatStyle.dateTime.hour().minute().second() : .dateTime.hour().minute()
-        return VStack(spacing: 2) {
-            Text(date, format: time)
-                .font(.system(size: size == .small ? 40 : 60, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-            Text(date, format: size == .small ? .dateTime.weekday(.wide) : .dateTime.weekday(.wide).day().month(.wide))
-                .font(.system(size: size == .small ? 15 : 17, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
+        switch (isAnalog, size) {
+        case (true, .small):
+            AnalogDial(date: date, showsSeconds: options.showsSeconds)
+                .padding(14)
+        case (true, _):
+            HStack(spacing: 20) {
+                AnalogDial(date: date, showsSeconds: options.showsSeconds)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(date, format: timeFormat)
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                    Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+        default:
+            VStack(spacing: 2) {
+                Text(date, format: timeFormat)
+                    .font(.system(size: size == .small ? 40 : 60, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(date, format: size == .small ? .dateTime.weekday(.wide) : .dateTime.weekday(.wide).day().month(.wide))
+                    .font(.system(size: size == .small ? 15 : 17, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
         }
-        .padding(16)
+    }
+
+    private var timeFormat: Date.FormatStyle {
+        options.showsSeconds ? .dateTime.hour().minute().second() : .dateTime.hour().minute()
+    }
+}
+
+/// A clock face with hour marks and hands, as large as fits.
+struct AnalogDial: View {
+    let date: Date
+    let showsSeconds: Bool
+
+    var body: some View {
+        let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
+        let seconds = Double(parts.second ?? 0)
+        let minutes = Double(parts.minute ?? 0) + (showsSeconds ? seconds / 60 : 0)
+        let hours = Double((parts.hour ?? 0) % 12) + minutes / 60
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                Circle().fill(.primary.opacity(0.08))
+                ForEach(0..<12, id: \.self) { mark in
+                    let isQuarter = mark % 3 == 0
+                    Capsule()
+                        .fill(.primary.opacity(isQuarter ? 0.9 : 0.4))
+                        .frame(width: isQuarter ? 3 : 2, height: side * (isQuarter ? 0.09 : 0.05))
+                        .offset(y: -side * (isQuarter ? 0.4 : 0.42))
+                        .rotationEffect(.degrees(Double(mark) * 30))
+                }
+                hand(width: 5, length: side * 0.25, degrees: hours * 30)
+                hand(width: 3.5, length: side * 0.37, degrees: minutes * 6)
+                if showsSeconds {
+                    hand(width: 1.5, length: side * 0.4, degrees: seconds * 6, color: .orange)
+                }
+                Circle().fill(showsSeconds ? Color.orange : Color.primary).frame(width: 8, height: 8)
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    /// A hand from the centre outwards, turned clockwise from twelve o'clock.
+    private func hand(width: CGFloat, length: CGFloat, degrees: Double, color: Color = .primary) -> some View {
+        Capsule()
+            .fill(color)
+            .frame(width: width, height: length)
+            .offset(y: -length / 2)
+            .rotationEffect(.degrees(degrees))
     }
 }
 
@@ -62,46 +139,165 @@ public struct DateWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
 
+    public static func variants(for size: WidgetSize) -> [WidgetVariant] {
+        size == .small
+            ? [WidgetVariant("day", "Day"), WidgetVariant("month", "Month")]
+            : [WidgetVariant("day", "Day"), WidgetVariant("week", "Week")]
+    }
+
     public static func makeView(options: Options, context: WidgetContext) -> some View {
-        DateView(size: context.size)
+        DateView(size: context.size, variant: context.variant)
     }
 }
 
 struct DateView: View {
     let size: WidgetSize
+    let variant: String
 
     var body: some View {
         // Nothing changes until midnight.
         TimelineView(MidnightSchedule()) { context in
             let date = context.date
-            if size == .small {
-                VStack(spacing: 0) {
-                    Text(date, format: .dateTime.weekday(.wide))
-                        .textCase(.uppercase)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.red)
-                    Text(date, format: .dateTime.day())
-                        .font(.system(size: 64, weight: .semibold, design: .rounded))
-                    Text(date, format: .dateTime.month(.wide))
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
+            switch (variant, size) {
+            case ("month", _): month(date)
+            case ("week", _): week(date)
+            case (_, .small): smallDay(date)
+            default: mediumDay(date)
+            }
+        }
+    }
+
+    private func smallDay(_ date: Date) -> some View {
+        VStack(spacing: 0) {
+            Text(date, format: .dateTime.weekday(.wide))
+                .textCase(.uppercase)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.red)
+            Text(date, format: .dateTime.day())
+                .font(.system(size: 64, weight: .semibold, design: .rounded))
+            Text(date, format: .dateTime.month(.wide))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+    }
+
+    private func mediumDay(_ date: Date) -> some View {
+        HStack(spacing: 18) {
+            Text(date, format: .dateTime.day())
+                .font(.system(size: 76, weight: .semibold, design: .rounded))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(date, format: .dateTime.weekday(.wide))
+                    .textCase(.uppercase)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.red)
+                Text(date, format: .dateTime.month(.wide).year())
+                    .font(.system(size: 20, weight: .semibold))
+            }
+        }
+        .padding(16)
+    }
+
+    /// The whole month, with today marked.
+    private func month(_ date: Date) -> some View {
+        let calendar = Calendar.current
+        let today = calendar.component(.day, from: date)
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(date, format: .dateTime.month(.wide))
+                .textCase(.uppercase)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.red)
+            Grid(horizontalSpacing: 0, verticalSpacing: 2) {
+                GridRow {
+                    ForEach(Array(CalendarDays.weekdaySymbols(calendar).enumerated()), id: \.offset) { _, symbol in
+                        Text(symbol)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
-            } else {
-                HStack(spacing: 18) {
-                    Text(date, format: .dateTime.day())
-                        .font(.system(size: 76, weight: .semibold, design: .rounded))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(date, format: .dateTime.weekday(.wide))
-                            .textCase(.uppercase)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.red)
-                        Text(date, format: .dateTime.month(.wide).year())
-                            .font(.system(size: 20, weight: .semibold))
+                ForEach(Array(CalendarDays.weeks(of: date, calendar: calendar).enumerated()), id: \.offset) { _, week in
+                    GridRow {
+                        ForEach(Array(week.enumerated()), id: \.offset) { _, day in
+                            dayNumber(day, isToday: day == today, fontSize: 11, circle: 18)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(12)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// This week, with today marked.
+    private func week(_ date: Date) -> some View {
+        let calendar = Calendar.current
+        let days = CalendarDays.week(of: date, calendar: calendar)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(date, format: .dateTime.month(.wide).year())
+                    .font(.system(size: 18, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(date, format: .dateTime.weekday(.wide))
+                    .textCase(.uppercase)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.red)
+            }
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    VStack(spacing: 8) {
+                        Text(day, format: .dateTime.weekday(.narrow))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        dayNumber(calendar.component(.day, from: day), isToday: calendar.isDate(day, inSameDayAs: date),
+                                  fontSize: 19, circle: 36)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(18)
+    }
+
+    @ViewBuilder
+    private func dayNumber(_ day: Int?, isToday: Bool, fontSize: CGFloat, circle: CGFloat) -> some View {
+        if let day {
+            Text("\(day)")
+                .font(.system(size: fontSize, weight: isToday ? .bold : .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(isToday ? Color.white : Color.primary)
+                .frame(width: circle, height: circle)
+                .background { if isToday { Circle().fill(.red) } }
+        } else {
+            Color.clear.frame(width: circle, height: circle)
+        }
+    }
+}
+
+/// Calendar maths for the month and week layouts, following the user's first day of the week.
+enum CalendarDays {
+    /// The month as rows of seven, with `nil` before the first day and after the last.
+    static func weeks(of date: Date, calendar: Calendar) -> [[Int?]] {
+        guard let month = calendar.dateInterval(of: .month, for: date),
+              let days = calendar.range(of: .day, in: .month, for: date)
+        else { return [] }
+        let leading = (calendar.component(.weekday, from: month.start) - calendar.firstWeekday + 7) % 7
+        var cells: [Int?] = Array(repeating: nil, count: leading) + days.map { $0 }
+        cells += Array(repeating: nil, count: (7 - cells.count % 7) % 7)
+        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
+    }
+
+    /// The seven days of the week `date` is in.
+    static func week(of date: Date, calendar: Calendar) -> [Date] {
+        guard let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start else { return [date] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// One letter per weekday, starting from the user's first day of the week.
+    static func weekdaySymbols(_ calendar: Calendar) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
     }
 }
 

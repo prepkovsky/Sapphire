@@ -2,10 +2,11 @@ import AppKit
 import SapphireCore
 import SwiftUI
 
-/// A placed widget, drawn as a frosted-glass card. Hosts put one of these in each widget's window.
+/// A placed widget, drawn on its background: frosted glass unless the user picked another. Hosts put one of these in
+/// each widget's window.
 ///
 /// Widgets read shared services from the environment, so the host has to provide a `NowPlayingState` and a
-/// `BatteryState`.
+/// `BatteryState`. They draw in `Color.primary`, which is white, or black on a light background.
 public struct WidgetView: View {
     public static let cornerRadius: CGFloat = 24
 
@@ -16,9 +17,9 @@ public struct WidgetView: View {
     @State private var hidesItself = false
     @State private var appearedAt: Date?
 
-    /// Previews, which are scaled down, draw a plain translucent card instead of blurring what's behind the window:
-    /// the blur is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has
-    /// hidden itself, rather than leave a gap, so it can still be arranged.
+    /// Previews, which are scaled down, draw their background without blurring what's behind the window: the blur
+    /// is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has hidden
+    /// itself, rather than leave a gap, so it can still be arranged.
     public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false) {
         self.widget = widget
         self.surface = surface
@@ -40,16 +41,20 @@ public struct WidgetView: View {
                     Image(systemName: "eye.slash.fill")
                         .font(.system(size: 40))
                         .foregroundStyle(.white)
+                        .shadow(radius: 4)
                 }
             }
             .allowsHitTesting(!hidesItself)
     }
 
+    private var background: WidgetBackground { widget.background ?? .standard }
+
     private var card: some View {
-        Group {
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        return Group {
             if let kind = WidgetCatalog.kind(widget.kind) {
                 kind.makeView(options: widget.options,
-                              context: WidgetContext(size: widget.size, surface: surface,
+                              context: WidgetContext(size: widget.size, variant: kind.variant(of: widget), surface: surface,
                                                      privacy: kind.privacy(for: widget, on: surface)))
             } else {
                 // Written by a newer Sapphire, or a widget that was removed.
@@ -59,20 +64,70 @@ public struct WidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            if !isPreview {
-                GlassBackground()
-            } else {
-                Color.white.opacity(0.14)
+        // With no card behind it, a shadow keeps the content readable over any wallpaper.
+        .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
+        .background { CardBackground(background: background, isPreview: isPreview) }
+        .clipShape(shape)
+        .overlay {
+            if let edge = edgeOpacity {
+                shape.strokeBorder(.white.opacity(edge))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
+        .foregroundStyle(Color.primary)
+        .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
+        .environment(\.isWidgetPreview, isPreview)
+    }
+
+    /// A faint rim around the card; brighter on glass, which has no colour of its own to show its edge.
+    private var edgeOpacity: Double? {
+        switch background.style {
+        case .frosted, .solid: 0.08
+        case .glass, .clear: isPreview ? 0.3 : nil
+        case .none: nil
         }
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// What the card's content sits on: the style the user picked, with their tint.
+struct CardBackground: View {
+    let background: WidgetBackground
+    let isPreview: Bool
+
+    var body: some View {
+        switch background.style {
+        case .frosted:
+            ZStack {
+                if isPreview {
+                    Color.white.opacity(0.14)
+                } else {
+                    BlurBackground()
+                }
+                tint
+            }
+        case .glass, .clear:
+            if !isPreview, #available(macOS 26, *) {
+                LiquidGlassBackground(isClear: background.style == .clear, tint: background.tint.map(NSColor.init))
+            } else {
+                // Before Liquid Glass: a lighter blur, letting more of what's behind show through.
+                ZStack {
+                    if isPreview {
+                        Color.white.opacity(background.style == .clear ? 0.04 : 0.1)
+                    } else {
+                        BlurBackground().opacity(background.style == .clear ? 0.45 : 0.75)
+                    }
+                    tint
+                }
+            }
+        case .solid:
+            Color(background.tint ?? WidgetBackground.defaultSolidColor)
+        case .none:
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private var tint: some View {
+        if let tint = background.tint { Color(tint) }
     }
 }
 
@@ -91,9 +146,29 @@ extension View {
     }
 }
 
+extension Color {
+    public init(_ color: RGBAColor) {
+        self.init(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.opacity)
+    }
+}
+
+extension NSColor {
+    convenience init(_ color: RGBAColor) {
+        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+    }
+}
+
+extension RGBAColor {
+    /// `nil` for a colour that can't be put into sRGB.
+    public init?(_ color: Color) {
+        guard let srgb = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        self.init(red: srgb.redComponent, green: srgb.greenComponent, blue: srgb.blueComponent, opacity: srgb.alphaComponent)
+    }
+}
+
 /// Blurs whatever is behind the window: the lock screen or the wallpaper. Kept active even though widget windows
 /// never become key, which would otherwise turn the blur off.
-struct GlassBackground: NSViewRepresentable {
+struct BlurBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .hudWindow
@@ -103,4 +178,23 @@ struct GlassBackground: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Liquid Glass over whatever is behind the window, tinted if the user picked a tint.
+@available(macOS 26, *)
+struct LiquidGlassBackground: NSViewRepresentable {
+    let isClear: Bool
+    let tint: NSColor?
+
+    func makeNSView(context: Context) -> NSGlassEffectView {
+        let view = NSGlassEffectView()
+        view.cornerRadius = WidgetView.cornerRadius
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: NSGlassEffectView, context: Context) {
+        view.style = isClear ? .clear : .regular
+        view.tintColor = tint
+    }
 }

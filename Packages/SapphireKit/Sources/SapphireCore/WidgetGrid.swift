@@ -126,6 +126,18 @@ public struct WidgetGrid: Hashable, Codable, Sendable {
         widgets[index].privacy = privacy
     }
 
+    /// Picks a layout for the widget's current size. Its other sizes keep theirs.
+    public mutating func setVariant(_ variant: String, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].variants[widgets[index].size] = variant
+    }
+
+    /// `nil` goes back to the standard background.
+    public mutating func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].background = background
+    }
+
     public mutating func remove(_ id: WidgetInstance.ID) {
         widgets.removeAll { $0.id == id }
     }

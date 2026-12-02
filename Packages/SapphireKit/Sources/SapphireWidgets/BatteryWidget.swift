@@ -105,51 +105,124 @@ public struct BatteryWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
 
+    public static func variants(for size: WidgetSize) -> [WidgetVariant] {
+        [WidgetVariant("ring", "Ring"), WidgetVariant("bar", "Bar")]
+    }
+
     public static func makeView(options: Options, context: WidgetContext) -> some View {
-        BatteryView(size: context.size)
+        BatteryView(size: context.size, showsBar: context.variant == "bar")
     }
 }
 
 struct BatteryView: View {
     @Environment(BatteryState.self) private var battery
     let size: WidgetSize
+    let showsBar: Bool
 
     var body: some View {
         Group {
             if let reading = battery.reading {
-                if size == .small {
-                    VStack(spacing: 10) {
-                        ring(reading, diameter: 86)
-                        Text(status(reading))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                    }
-                } else {
-                    HStack(spacing: 20) {
-                        ring(reading, diameter: 104)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("MacBook").font(.system(size: 20, weight: .semibold))
-                            Text(status(reading)).font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.7))
-                        }
-                        Spacer(minLength: 0)
-                    }
+                switch (showsBar, size) {
+                case (false, .small): smallRing(reading)
+                case (false, _): mediumRing(reading)
+                case (true, .small): smallBar(reading)
+                case (true, _): mediumBar(reading)
                 }
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "powerplug.fill").font(.system(size: 34))
-                    Text("Power adapter").font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                    Text("Power adapter").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
                 }
+                .padding(16)
             }
         }
-        .padding(16)
         .onAppear { battery.beginUse() }
         .onDisappear { battery.endUse() }
     }
 
+    private func smallRing(_ reading: BatteryReading) -> some View {
+        VStack(spacing: 10) {
+            ring(reading, diameter: 86)
+            Text(status(reading))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(16)
+    }
+
+    private func mediumRing(_ reading: BatteryReading) -> some View {
+        HStack(spacing: 20) {
+            ring(reading, diameter: 104)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("MacBook").font(.system(size: 20, weight: .semibold))
+                Text(status(reading)).font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+    }
+
+    /// The percentage large, over a bar that empties as the battery does.
+    private func smallBar(_ reading: BatteryReading) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: reading.isCharging ? "bolt.fill" : "laptopcomputer")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(reading.isCharging ? Color.green : Color.primary)
+            Spacer(minLength: 0)
+            Text("\(reading.percent)%")
+                .font(.system(size: 42, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+            bar(reading, height: 12)
+                .padding(.top, 6)
+            Text(status(reading))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+    }
+
+    private func mediumBar(_ reading: BatteryReading) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("MacBook").font(.system(size: 20, weight: .semibold))
+                Spacer(minLength: 0)
+                Text("\(reading.percent)%")
+                    .font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            bar(reading, height: 18)
+            HStack(spacing: 5) {
+                if reading.isCharging {
+                    Image(systemName: "bolt.fill").foregroundStyle(.green)
+                }
+                Text(status(reading)).foregroundStyle(.secondary)
+            }
+            .font(.system(size: 15, weight: .medium))
+            .padding(.top, 10)
+        }
+        .padding(20)
+    }
+
+    private func bar(_ reading: BatteryReading, height: CGFloat) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.primary.opacity(0.15))
+                Capsule()
+                    .fill(color(reading))
+                    .frame(width: max(height, proxy.size.width * CGFloat(reading.percent) / 100))
+            }
+        }
+        .frame(height: height)
+    }
+
     private func ring(_ reading: BatteryReading, diameter: CGFloat) -> some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.15), lineWidth: 8)
+            Circle().stroke(.primary.opacity(0.15), lineWidth: 8)
             Circle()
                 .trim(from: 0, to: CGFloat(reading.percent) / 100)
                 .stroke(color(reading), style: StrokeStyle(lineWidth: 8, lineCap: .round))
@@ -168,7 +241,7 @@ struct BatteryView: View {
 
     private func color(_ reading: BatteryReading) -> Color {
         if reading.isCharging || reading.isOnPower { return .green }
-        return reading.percent <= 20 ? .red : .white
+        return reading.percent <= 20 ? .red : .primary
     }
 
     private func status(_ reading: BatteryReading) -> String {
