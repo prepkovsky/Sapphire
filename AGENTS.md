@@ -26,13 +26,13 @@ swift test --package-path Packages/SapphireKit
 ```
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar, AppServices (everything the app runs)
-├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost, WidgetPanel, LayoutModel, LockStateMonitor
-├── Editor/               The editor window: widget library, canvas (drag, resize, snap), inspector
+├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), WidgetPanel, LayoutModel, LockStateMonitor
+├── Editor/               The editor window: widget library, canvas (free placement with alignment guides), inspector
 ├── Settings/             Settings window: lock screen preview and switch, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
-├── Sources/SapphireCore  Shared models: surfaces, privacy levels, the widget grid and layouts.json; later themes
+├── Sources/SapphireCore  Shared models: surfaces, free placement (SurfaceLayout, LayoutSpace, guides), backgrounds, layouts.json and its migrations; later themes
 ├── Sources/NowPlayingKit Now-playing sources, the track model and NowPlayingState, shared by widgets
 ├── Sources/SapphireWidgets The SapphireWidget protocol, the widget catalog, built-in widgets and their services
 ├── Sources/SkyLightBridge Private SkyLight calls for the lock screen (runtime-loaded, fail-soft)

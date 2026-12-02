@@ -24,6 +24,23 @@ struct WidgetInspector: View {
                 LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
             }
             Section {
+                let widgets = layouts.document[editor.surface].widgets
+                Toggle("Monochrome widgets", isOn: Binding {
+                    !widgets.isEmpty && widgets.allSatisfy(\.isMonochrome)
+                } set: { isOn in
+                    layouts.setMonochrome(isOn, on: editor.surface)
+                })
+                .disabled(widgets.isEmpty)
+            } footer: {
+                Text("Turns every widget black and white, or back. Each widget can also be set on its own.")
+            }
+            Section {
+                Toggle("Arrange on the lock screen", isOn: $lockScreen.isArranging)
+                    .disabled(!lockScreen.isEnabled)
+            } footer: {
+                Text("Next time you lock your Mac, drag the widgets into place right on the lock screen. Their buttons don't work while you arrange, so this turns off when you unlock.")
+            }
+            Section {
                 Text("Select a widget to change it, or drag one in from the sidebar.")
                     .foregroundStyle(.secondary)
             }
@@ -75,8 +92,21 @@ struct WidgetInspector: View {
                 Text("Background")
             } footer: {
                 let background = widget.background ?? .standard
-                Text(background.style.summary
-                     + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
+                if widget.isMonochrome, background.style != .none {
+                    Text(background.style.summary + " While the widget is monochrome, it's black instead of tinted, and glass stays a little see-through.")
+                } else {
+                    Text(background.style.summary
+                         + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
+                }
+            }
+            Section {
+                Toggle("Monochrome", isOn: Binding {
+                    layouts.widget(widget.id, on: editor.surface)?.isMonochrome ?? false
+                } set: { isOn in
+                    layouts.setMonochrome(isOn, for: widget.id, on: editor.surface)
+                })
+            } footer: {
+                Text("Black and white: artwork goes grey, coloured details take the text's colour, and the background turns black, still a little see-through on glass. Your tint comes back when you turn this off.")
             }
             options(for: widget)
             Section {

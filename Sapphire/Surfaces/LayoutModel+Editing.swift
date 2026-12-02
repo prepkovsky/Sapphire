@@ -8,41 +8,40 @@ extension LayoutModel {
         document[surface].widgets.first { $0.id == id }
     }
 
-    /// Adds a widget in the first free spot, at its default size or, if that doesn't fit, a smaller one.
-    /// Returns `nil` if there's no room at all.
+    /// Adds a widget in the first free spot from the top left, at its default size or, if that doesn't fit, a
+    /// smaller one. Returns `nil` if there's no room at all.
     @discardableResult
     func addWidget(_ kind: WidgetKind, on surface: Surface) -> WidgetInstance? {
-        let blocked = blockedCells(on: surface)
-        let sizes = [kind.defaultSize] + kind.sizes.dropFirst().sorted { $0.area < $1.area }
-        var added: WidgetInstance?
-        update(surface) { layout in
-            for size in sizes {
-                guard let position = layout.firstFreePosition(for: size, blocked: blocked) else { continue }
-                let widget = WidgetInstance(kind: kind.id, size: size, position: position, options: kind.defaultOptions)
-                if layout.add(widget, blocked: blocked) {
-                    added = widget
-                    return true
-                }
-            }
-            return false
-        }
-        return added
+        let space = space(on: surface)
+        return add(kind, on: surface) { layout, size in layout.firstFreeCenter(for: size, in: space) }
     }
 
-    /// Adds a widget centred as near `point` as the grid allows, `point` being in the main display's points.
-    /// Tries the default size first, then smaller ones. Returns `nil` if none fits there.
+    /// Adds a widget centred as near `point` as it fits, `point` being in the main display's points. Tries the
+    /// default size first, then smaller ones. Returns `nil` if none fits anywhere near.
     @discardableResult
     func addWidget(_ kind: WidgetKind, near point: CGPoint, on surface: Surface) -> WidgetInstance? {
-        let (geometry, blocked) = grid(on: surface)
+        let space = space(on: surface)
+        return add(kind, on: surface) { layout, size in
+            let points = size.points
+            let wanted = space.center(of: CGRect(x: point.x - points.width / 2, y: point.y - points.height / 2,
+                                                 width: points.width, height: points.height))
+            return layout.nearestFreeCenter(for: size, near: wanted, in: space, within: Self.dropReach)
+        }
+    }
+
+    /// How far, in points, a widget dropped where it doesn't fit may be moved to the nearest place it does.
+    static let dropReach: CGFloat = 160
+
+    private func add(_ kind: WidgetKind, on surface: Surface,
+                     place: (SurfaceLayout, WidgetSize) -> RelativePoint?) -> WidgetInstance? {
+        let space = space(on: surface)
         let sizes = [kind.defaultSize] + kind.sizes.dropFirst().sorted { $0.area < $1.area }
         var added: WidgetInstance?
         update(surface) { layout in
             for size in sizes {
-                let frame = geometry.frame(at: GridPosition(column: 0, row: 0), span: size.span)
-                let corner = CGPoint(x: point.x - frame.width / 2, y: point.y - frame.height / 2)
-                let position = geometry.position(nearest: corner, span: size.span)
-                let widget = WidgetInstance(kind: kind.id, size: size, position: position, options: kind.defaultOptions)
-                if layout.add(widget, blocked: blocked) {
+                guard let center = place(layout, size) else { continue }
+                let widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
+                if layout.add(widget, in: space) {
                     added = widget
                     return true
                 }
@@ -52,28 +51,35 @@ extension LayoutModel {
         return added
     }
 
-    /// Resizes from the top-left cell, which stays where it is. Returns `false` if the new size doesn't fit there.
+    /// Resizes with the top-left corner where it is. Returns `false` if the new size doesn't fit there.
     @discardableResult
     func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, on surface: Surface) -> Bool {
         if widget(id, on: surface)?.size == size { return true }
-        let blocked = blockedCells(on: surface)
-        return update(surface) { $0.resize(id, to: size, blocked: blocked) }
+        let space = space(on: surface)
+        return update(surface) { $0.resize(id, to: size, in: space) }
     }
 
-    /// Resizes with the top-left cell at `anchor`, or as near it as the new size fits. Returns `false` if it fits nowhere.
+    /// Resizes with the top-left corner at `corner`, in the main display's points, or as near it as the new size
+    /// fits. Returns `false` if it fits nowhere.
     @discardableResult
-    func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, near anchor: GridPosition, on surface: Surface) -> Bool {
+    func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, corner: CGPoint, on surface: Surface) -> Bool {
+        let space = space(on: surface)
+        return update(surface) { $0.resize(id, to: size, corner: corner, in: space) }
+    }
+
+    /// Moves a widget so its centre is at `center`, or as near it as it fits within `reach` points. Returns
+    /// `false` if it fits nowhere that close. `space` is the screen it was moved on, the main display unless given.
+    @discardableResult
+    func moveWidget(_ id: WidgetInstance.ID, to center: RelativePoint, on surface: Surface, in space: LayoutSpace? = nil,
+                    reach: CGFloat = 0) -> Bool {
         guard let widget = widget(id, on: surface) else { return false }
-        if widget.size == size, widget.position == anchor { return true }
-        let blocked = blockedCells(on: surface)
-        return update(surface) { $0.resize(id, to: size, near: anchor, blocked: blocked) }
-    }
-
-    @discardableResult
-    func moveWidget(_ id: WidgetInstance.ID, to position: GridPosition, on surface: Surface) -> Bool {
-        if widget(id, on: surface)?.position == position { return true }
-        let blocked = blockedCells(on: surface)
-        return update(surface) { $0.move(id, to: position, blocked: blocked) }
+        if widget.center == center { return true }
+        let space = space ?? self.space(on: surface)
+        return update(surface) { layout in
+            guard let place = layout.nearestFreeCenter(for: widget.size, near: center, in: space, ignoring: id, within: reach)
+            else { return false }
+            return layout.move(id, to: place, in: space)
+        }
     }
 
     func removeWidget(_ id: WidgetInstance.ID, on surface: Surface) {
@@ -95,6 +101,21 @@ extension LayoutModel {
     func setVariant(_ variant: String, for id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
             layout.setVariant(variant, for: id)
+            return true
+        }
+    }
+
+    func setMonochrome(_ isMonochrome: Bool, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setMonochrome(isMonochrome, for: id)
+            return true
+        }
+    }
+
+    /// For every widget on the surface at once.
+    func setMonochrome(_ isMonochrome: Bool, on surface: Surface) {
+        update(surface) { layout in
+            layout.setMonochrome(isMonochrome)
             return true
         }
     }

@@ -22,6 +22,8 @@ struct MenuBarContent: View {
         Button("Edit Widgets…") {
             editor.show()
         }
+        Toggle("Arrange on Lock Screen", isOn: $lockScreen.isArranging)
+            .disabled(!lockScreen.isEnabled)
 
         Divider()
 

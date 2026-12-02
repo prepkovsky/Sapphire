@@ -1,15 +1,6 @@
-/// A cell in a widget grid. Row 0 is the top row, column 0 the leftmost.
-public struct GridPosition: Hashable, Codable, Sendable {
-    public var column: Int
-    public var row: Int
+import CoreGraphics
 
-    public init(column: Int, row: Int) {
-        self.column = column
-        self.row = row
-    }
-}
-
-/// How many cells something covers.
+/// How many units of `SurfaceMetrics.unit` something covers, across and down.
 public struct GridSpan: Hashable, Codable, Sendable {
     public var columns: Int
     public var rows: Int
@@ -20,7 +11,8 @@ public struct GridSpan: Hashable, Codable, Sendable {
     }
 }
 
-/// A widget's footprint, in grid cells.
+/// A widget's size. Sizes are whole numbers of units with a gap between them, so two small widgets side by side
+/// line up with a medium one.
 public enum WidgetSize: String, Codable, CaseIterable, Sendable {
     /// 1 × 1
     case small
@@ -38,5 +30,14 @@ public enum WidgetSize: String, Codable, CaseIterable, Sendable {
         case .large: GridSpan(columns: 2, rows: 2)
         case .wide: GridSpan(columns: 4, rows: 1)
         }
+    }
+
+    /// In points. A medium widget is 368 × 176 pt.
+    public var points: CGSize {
+        CGSize(width: Self.length(span.columns), height: Self.length(span.rows))
+    }
+
+    private static func length(_ units: Int) -> CGFloat {
+        CGFloat(units) * SurfaceMetrics.unit + CGFloat(max(units - 1, 0)) * SurfaceMetrics.spacing
     }
 }

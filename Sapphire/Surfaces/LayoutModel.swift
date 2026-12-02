@@ -17,9 +17,13 @@ final class LayoutModel {
 
     init(store: LayoutStore = .standard) {
         self.store = store
-        switch store.load() {
+        var upgradedFrom: Int?
+        switch store.load(screenSize: Self.mainScreenSize) {
         case .loaded(let document):
             self.document = document
+        case .upgraded(let document, from: let version):
+            self.document = document
+            upgradedFrom = version
         case .missing:
             document = DefaultLayouts.document
         case .newerVersion(let version):
@@ -37,6 +41,19 @@ final class LayoutModel {
                 isReadOnly = true
             }
         }
+        if let upgradedFrom { finishUpgrade(from: upgradedFrom) }
+    }
+
+    /// Keeps a copy of the old file, then saves the converted layout over it. Without a copy, nothing is saved.
+    private func finishUpgrade(from version: Int) {
+        do {
+            let backup = try store.backUp(version: version)
+            Self.log.notice("Upgraded layouts.json from version \(version, privacy: .public); the old file is in \(backup.lastPathComponent, privacy: .public)")
+            save()
+        } catch {
+            Self.log.error("Couldn't back up layouts.json before upgrading it: \(String(describing: error), privacy: .public)")
+            isReadOnly = true
+        }
     }
 
     /// Called after every change, with the surface that changed.
@@ -46,7 +63,7 @@ final class LayoutModel {
 
     /// Applies `change`, which returns whether it changed anything, then saves and tells the surfaces.
     @discardableResult
-    func update(_ surface: Surface, _ change: (inout WidgetGrid) -> Bool) -> Bool {
+    func update(_ surface: Surface, _ change: (inout SurfaceLayout) -> Bool) -> Bool {
         var layout = document[surface]
         guard change(&layout), layout != document[surface] else { return false }
         document[surface] = layout
@@ -55,17 +72,15 @@ final class LayoutModel {
         return true
     }
 
-    /// The cells widgets can't use on the main display: on the lock screen, the ones under the clock and the login.
-    /// Widgets are placed with these in mind; other displays drop whatever doesn't fit when they show the layout.
-    func blockedCells(on surface: Surface) -> Set<GridPosition> {
-        grid(on: surface).blocked
+    /// The main display as widgets are placed on it: on the lock screen, with the clock and login kept clear.
+    /// Other displays nudge or leave out whatever doesn't fit when they show the layout.
+    func space(on surface: Surface) -> LayoutSpace {
+        surface == .lockScreen ? .lockScreen(size: Self.mainScreenSize) : LayoutSpace(size: Self.mainScreenSize)
     }
 
-    /// The surface's grid on the main display, in its points, with the cells under the clock and login blocked.
-    func grid(on surface: Surface) -> (geometry: GridGeometry, blocked: Set<GridPosition>) {
-        let size = Self.mainScreenSize
-        let zones = surface == .lockScreen ? LockScreenSafeZones.rects(in: size) : []
-        return GridGeometry.forSurface(document[surface], in: size, safeZones: zones)
+    /// The surface's widgets where the main display shows them.
+    func shown(on surface: Surface) -> SurfaceLayout {
+        document[surface].shown(in: space(on: surface))
     }
 
     static var mainScreenSize: CGSize {

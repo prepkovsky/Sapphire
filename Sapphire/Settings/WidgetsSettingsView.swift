@@ -34,13 +34,12 @@ struct LayoutPreview: View {
 
     var body: some View {
         let screen = LayoutModel.mainScreenSize
-        let layout = layouts.document[surface]
-        let (geometry, blocked) = layouts.grid(on: surface)
+        let space = layouts.space(on: surface)
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 LockScreenBackdrop()
-                ForEach(layout.normalized(blocked: blocked).widgets) { widget in
-                    let frame = geometry.frame(of: widget)
+                ForEach(layouts.shown(on: surface).widgets) { widget in
+                    let frame = space.frame(of: widget)
                     WidgetView(widget: widget, surface: surface, isPreview: true)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)

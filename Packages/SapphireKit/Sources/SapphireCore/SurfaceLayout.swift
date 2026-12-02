@@ -1,57 +1,187 @@
 import CoreGraphics
 
-/// Sizes shared by every surface, so a widget looks the same on the lock screen and the desktop.
-public enum SurfaceMetrics {
-    /// A medium widget is then 368 × 176 pt, the size of the Now Playing controls macOS shows on the lock screen.
-    public static let preferredCellSize: CGFloat = 176
-    public static let spacing: CGFloat = 16
-}
+/// The widgets on one surface, each placed freely by its centre. Every change keeps the rules on the screen it's
+/// made for: widgets stay inside it, never overlap, and never cover what's blocked, such as the lock screen's clock
+/// or password field.
+///
+/// The screen comes in as a `LayoutSpace` rather than being stored, since one layout is shown on every display.
+public struct SurfaceLayout: Hashable, Codable, Sendable {
+    public private(set) var widgets: [WidgetInstance]
 
-/// What macOS draws on the lock screen that widgets must never cover.
-public enum LockScreenSafeZones {
-    /// The date and time at the top, and the avatar and password field at the bottom, in coordinates with their
-    /// origin at the top left of a screen of `size`. Measured on macOS 27 on a 14-inch MacBook, with some room
-    /// to spare: the clock ends about 190 pt down, the login starts about 170 pt up.
-    public static func rects(in size: CGSize) -> [CGRect] {
-        [
-            CGRect(x: size.width / 2 - 230, y: 0, width: 460, height: 215),
-            CGRect(x: size.width / 2 - 180, y: size.height - 205, width: 360, height: 205),
-        ]
-    }
-}
-
-/// What a new user sees before changing anything.
-public enum DefaultLayouts {
-    public static var document: LayoutDocument {
-        LayoutDocument(lockScreen: lockScreen, desktop: desktop)
+    /// Takes the widgets as they are. Call `normalized(in:)` before showing them.
+    public init(widgets: [WidgetInstance] = []) {
+        self.widgets = widgets
     }
 
-    /// Clear of the clock and the login, and beside macOS's own Now Playing controls rather than over them.
-    public static var lockScreen: WidgetGrid {
-        WidgetGrid(columns: 6, rows: 4, widgets: [
-            WidgetInstance(kind: "nowPlaying", size: .large, position: GridPosition(column: 0, row: 1)),
-            WidgetInstance(kind: "date", size: .small, position: GridPosition(column: 4, row: 1)),
-            WidgetInstance(kind: "battery", size: .small, position: GridPosition(column: 5, row: 1)),
-        ])
+    /// Whether `frame` is a place a widget may go. `ignoring` leaves a widget out, so it can be tested against its
+    /// own new place.
+    public func canPlace(_ frame: CGRect, in space: LayoutSpace, ignoring id: WidgetInstance.ID? = nil) -> Bool {
+        space.allows(frame) && !widgets.contains { $0.id != id && space.frame(of: $0).overlaps(frame) }
     }
 
-    public static var desktop: WidgetGrid {
-        WidgetGrid(columns: 7, rows: 4, widgets: [
-            WidgetInstance(kind: "clock", size: .medium, position: GridPosition(column: 0, row: 0)),
-            WidgetInstance(kind: "date", size: .small, position: GridPosition(column: 2, row: 0)),
-            WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 0, row: 1)),
-            WidgetInstance(kind: "battery", size: .small, position: GridPosition(column: 2, row: 1)),
-        ])
+    public func canPlace(_ size: WidgetSize, at center: RelativePoint, in space: LayoutSpace,
+                         ignoring id: WidgetInstance.ID? = nil) -> Bool {
+        canPlace(space.frame(of: size, at: center), in: space, ignoring: id)
     }
-}
 
-extension GridGeometry {
-    /// The grid for a surface on a screen of `size`, with cells under `safeZones` blocked.
-    public static func forSurface(_ layout: WidgetGrid, in size: CGSize, safeZones: [CGRect] = [])
-        -> (geometry: GridGeometry, blocked: Set<GridPosition>) {
-        let geometry = GridGeometry(bounds: CGRect(origin: .zero, size: size), layout: layout,
-                                    preferredCellSize: SurfaceMetrics.preferredCellSize, spacing: SurfaceMetrics.spacing)
-        let blocked = safeZones.reduce(into: Set<GridPosition>()) { $0.formUnion(geometry.cells(intersecting: $1)) }
-        return (geometry, blocked)
+    /// The place for `size` nearest to `target`, if there's one within `maxDistance` points. Looks at every spot
+    /// 4 pt apart, which is fine enough to look free-form and quick enough for a drop.
+    public func nearestFreeCenter(
+        for size: WidgetSize,
+        near target: RelativePoint,
+        in space: LayoutSpace,
+        ignoring id: WidgetInstance.ID? = nil,
+        within maxDistance: CGFloat = .infinity
+    ) -> RelativePoint? {
+        let wanted = space.frame(of: size, at: target)
+        if canPlace(wanted, in: space, ignoring: id) { return target }
+        guard let range = space.cornerRange(for: wanted.size) else { return nil }
+        let others = widgets.filter { $0.id != id }.map(space.frame(of:)) + space.blocked
+        let step: CGFloat = 4
+        var nearest: (corner: CGPoint, distance: CGFloat)?
+        // Start from the wanted spot as it would sit on the screen, so a spot just off the edge stays in line.
+        let clampedX = min(max(wanted.minX, range.x.lowerBound), range.x.upperBound)
+        let clampedY = min(max(wanted.minY, range.y.lowerBound), range.y.upperBound)
+        for x in Self.positions(in: range.x, through: clampedX, step: step) {
+            for y in Self.positions(in: range.y, through: clampedY, step: step) {
+                let distance = hypot(x - wanted.minX, y - wanted.minY)
+                guard distance <= maxDistance, distance < nearest?.distance ?? .infinity else { continue }
+                let frame = CGRect(origin: CGPoint(x: x, y: y), size: wanted.size)
+                if !others.contains(where: { $0.overlaps(frame) }) {
+                    nearest = (frame.origin, distance)
+                }
+            }
+        }
+        return nearest.map { space.center(of: CGRect(origin: $0.corner, size: wanted.size)) }
+    }
+
+    /// The first place `size` fits, going along rows from the top left, starting at the screen's inset edge.
+    public func firstFreeCenter(for size: WidgetSize, in space: LayoutSpace) -> RelativePoint? {
+        let points = size.points
+        let inset = LayoutSpace.edgeInset
+        for y in stride(from: inset, through: space.size.height - inset - points.height, by: 8) {
+            for x in stride(from: inset, through: space.size.width - inset - points.width, by: 8) {
+                let frame = CGRect(origin: CGPoint(x: x, y: y), size: points)
+                if canPlace(frame, in: space) { return space.center(of: frame) }
+            }
+        }
+        return nil
+    }
+
+    /// Where a widget dragged to `frame` would land: lined up with the guides unless `snapping` is off, and
+    /// whether it may go there. The editor and the lock screen both arrange widgets this way.
+    public func dragTarget(for id: WidgetInstance.ID, at frame: CGRect, in space: LayoutSpace,
+                           snapping: Bool) -> (snapped: SnapResult, fits: Bool) {
+        let others = widgets.filter { $0.id != id }.map(space.frame(of:))
+        let snapped = snapping ? space.snap(frame, to: others) : SnapResult(frame: frame)
+        return (snapped, canPlace(snapped.frame, in: space, ignoring: id))
+    }
+
+    /// Adds the widget where it says it is. Returns `false`, and changes nothing, if it doesn't fit there.
+    @discardableResult
+    public mutating func add(_ widget: WidgetInstance, in space: LayoutSpace) -> Bool {
+        guard !widgets.contains(where: { $0.id == widget.id }), canPlace(space.frame(of: widget), in: space) else { return false }
+        widgets.append(widget)
+        return true
+    }
+
+    @discardableResult
+    public mutating func move(_ id: WidgetInstance.ID, to center: RelativePoint, in space: LayoutSpace) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }),
+              canPlace(widgets[index].size, at: center, in: space, ignoring: id)
+        else { return false }
+        widgets[index].center = center
+        return true
+    }
+
+    /// Resizes with the top-left corner where it is. Returns `false`, and changes nothing, if the new size doesn't
+    /// fit there.
+    @discardableResult
+    public mutating func resize(_ id: WidgetInstance.ID, to size: WidgetSize, in space: LayoutSpace) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return false }
+        return resize(id, to: size, corner: space.frame(of: widgets[index]).origin, in: space, within: 0)
+    }
+
+    /// Resizes with the top-left corner at `corner` if it fits there, or as near it as it fits within `maxDistance`:
+    /// growing into something, it shifts the least it can rather than jumping elsewhere. Returns `false`, and
+    /// changes nothing, if it fits nowhere that close.
+    @discardableResult
+    public mutating func resize(_ id: WidgetInstance.ID, to size: WidgetSize, corner: CGPoint, in space: LayoutSpace,
+                                within maxDistance: CGFloat = .infinity) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return false }
+        let wanted = space.center(of: CGRect(origin: corner, size: size.points))
+        guard let center = nearestFreeCenter(for: size, near: wanted, in: space, ignoring: id, within: maxDistance)
+        else { return false }
+        widgets[index].size = size
+        widgets[index].center = center
+        return true
+    }
+
+    public mutating func setOptions(_ options: JSONValue, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].options = options
+    }
+
+    /// `nil` goes back to the widget's default.
+    public mutating func setPrivacy(_ privacy: PrivacyLevel?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].privacy = privacy
+    }
+
+    /// Picks a layout for the widget's current size. Its other sizes keep theirs.
+    public mutating func setVariant(_ variant: String, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].variants[widgets[index].size] = variant
+    }
+
+    /// `nil` goes back to the standard background.
+    public mutating func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].background = background
+    }
+
+    public mutating func setMonochrome(_ isMonochrome: Bool, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].isMonochrome = isMonochrome
+    }
+
+    /// For every widget at once.
+    public mutating func setMonochrome(_ isMonochrome: Bool) {
+        for index in widgets.indices { widgets[index].isMonochrome = isMonochrome }
+    }
+
+    public mutating func remove(_ id: WidgetInstance.ID) {
+        widgets.removeAll { $0.id == id }
+    }
+
+    /// The layout as it can be shown in `space`: each widget, in order, where it is if it fits there, or nudged up
+    /// to `nudgeDistance` points to the nearest place it fits, or left out. For a file edited by hand, or a display
+    /// of another size than the one the layout was made on.
+    public func normalized(in space: LayoutSpace, nudgeDistance: CGFloat = 0) -> SurfaceLayout {
+        var layout = SurfaceLayout()
+        for var widget in widgets {
+            if nudgeDistance > 0,
+               let center = layout.nearestFreeCenter(for: widget.size, near: widget.center, in: space, within: nudgeDistance) {
+                widget.center = center
+            }
+            layout.add(widget, in: space)
+        }
+        return layout
+    }
+
+    /// How far a widget may move to fit a screen of another size than the one its layout was made on. Positions
+    /// scale with the screen but sizes don't, so neighbours can end up touching.
+    public static let nudgeDistance: CGFloat = 120
+
+    /// The layout as every surface shows it on a screen: the editor, Settings' preview and the lock screen alike.
+    public func shown(in space: LayoutSpace) -> SurfaceLayout {
+        normalized(in: space, nudgeDistance: Self.nudgeDistance)
+    }
+
+    /// Steps from `range`'s start to its end, landing exactly on `through` on the way.
+    private static func positions(in range: ClosedRange<CGFloat>, through value: CGFloat, step: CGFloat) -> [CGFloat] {
+        let below = stride(from: value, through: range.lowerBound, by: -step)
+        let above = stride(from: value + step, through: range.upperBound, by: step)
+        return Array(below) + Array(above)
     }
 }

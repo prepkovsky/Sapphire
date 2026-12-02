@@ -13,17 +13,20 @@ public struct WidgetView: View {
     let widget: WidgetInstance
     let surface: Surface
     let isPreview: Bool
+    /// Fades a widget that has hidden itself rather than removing it, so it can still be arranged.
+    let fadesWhenHidden: Bool
     /// Set by the widget when it has nothing to show and was asked to disappear then.
     @State private var hidesItself = false
     @State private var appearedAt: Date?
 
     /// Previews, which are scaled down, draw their background without blurring what's behind the window: the blur
     /// is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has hidden
-    /// itself, rather than leave a gap, so it can still be arranged.
-    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false) {
+    /// itself, rather than leave a gap, so it can still be arranged; `fadesWhenHidden` does that on a real surface.
+    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false, fadesWhenHidden: Bool? = nil) {
         self.widget = widget
         self.surface = surface
         self.isPreview = isPreview
+        self.fadesWhenHidden = fadesWhenHidden ?? isPreview
     }
 
     public var body: some View {
@@ -35,9 +38,9 @@ public struct WidgetView: View {
                 let isSettling = appearedAt.map { Date.now.timeIntervalSince($0) < 1 } ?? true
                 withAnimation(isSettling ? nil : .easeInOut(duration: 0.4)) { hidesItself = hidden }
             }
-            .opacity(hidesItself ? (isPreview ? 0.4 : 0) : 1)
+            .opacity(hidesItself ? (fadesWhenHidden ? 0.4 : 0) : 1)
             .overlay {
-                if hidesItself, isPreview {
+                if hidesItself, fadesWhenHidden {
                     Image(systemName: "eye.slash.fill")
                         .font(.system(size: 40))
                         .foregroundStyle(.white)
@@ -47,7 +50,7 @@ public struct WidgetView: View {
             .allowsHitTesting(!hidesItself)
     }
 
-    private var background: WidgetBackground { widget.background ?? .standard }
+    private var background: WidgetBackground { (widget.background ?? .standard).drawn(monochrome: widget.isMonochrome) }
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
@@ -64,6 +67,9 @@ public struct WidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Widgets give their accents the text's colour themselves; this turns the rest, such as artwork, grey.
+        .grayscale(widget.isMonochrome ? 1 : 0)
+        .environment(\.isWidgetMonochrome, widget.isMonochrome)
         // With no card behind it, a shadow keeps the content readable over any wallpaper.
         .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
         .background { CardBackground(background: background, isPreview: isPreview) }
@@ -88,12 +94,22 @@ public struct WidgetView: View {
     }
 }
 
-/// What the card's content sits on: the style the user picked, with their tint.
+/// What the card's content sits on: the style the user picked, with their tint, or for a monochrome widget a black
+/// layer over it (see `WidgetBackground.drawn(monochrome:)`). Glass stays a little see-through either way: what
+/// shows through it can't be greyed without the blur turning solid.
 struct CardBackground: View {
     let background: WidgetBackground
     let isPreview: Bool
 
     var body: some View {
+        styled
+            .overlay {
+                if background.shade > 0 { Color.black.opacity(background.shade) }
+            }
+    }
+
+    @ViewBuilder
+    private var styled: some View {
         switch background.style {
         case .frosted:
             ZStack {
@@ -102,11 +118,11 @@ struct CardBackground: View {
                 } else {
                     BlurBackground()
                 }
-                tint
+                tintLayer
             }
         case .glass, .clear:
             if !isPreview, #available(macOS 26, *) {
-                LiquidGlassBackground(isClear: background.style == .clear, tint: background.tint.map(NSColor.init))
+                LiquidGlassBackground(isClear: background.style == .clear, tint: tint.map(NSColor.init))
             } else {
                 // Before Liquid Glass: a lighter blur, letting more of what's behind show through.
                 ZStack {
@@ -115,19 +131,21 @@ struct CardBackground: View {
                     } else {
                         BlurBackground().opacity(background.style == .clear ? 0.45 : 0.75)
                     }
-                    tint
+                    tintLayer
                 }
             }
         case .solid:
-            Color(background.tint ?? WidgetBackground.defaultSolidColor)
+            Color(tint ?? WidgetBackground.defaultSolidColor)
         case .none:
             Color.clear
         }
     }
 
+    private var tint: RGBAColor? { background.tint }
+
     @ViewBuilder
-    private var tint: some View {
-        if let tint = background.tint { Color(tint) }
+    private var tintLayer: some View {
+        if let tint { Color(tint) }
     }
 }
 
@@ -146,7 +164,18 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Set for a widget shown in black and white. Widgets use `accent(_:)` for their colours.
+    @Entry var isWidgetMonochrome = false
+}
+
 extension Color {
+    /// An accent such as the date's red, or the text's colour when the widget is monochrome, which grey alone would
+    /// leave too dim to read.
+    static func accent(_ color: Color, monochrome: Bool) -> Color {
+        monochrome ? .primary : color
+    }
+
     public init(_ color: RGBAColor) {
         self.init(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.opacity)
     }

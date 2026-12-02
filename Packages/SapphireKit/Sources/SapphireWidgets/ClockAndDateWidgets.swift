@@ -87,6 +87,7 @@ struct ClockView: View {
 struct AnalogDial: View {
     let date: Date
     let showsSeconds: Bool
+    @Environment(\.isWidgetMonochrome) private var isMonochrome
 
     var body: some View {
         let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
@@ -108,9 +109,9 @@ struct AnalogDial: View {
                 hand(width: 5, length: side * 0.25, degrees: hours * 30)
                 hand(width: 3.5, length: side * 0.37, degrees: minutes * 6)
                 if showsSeconds {
-                    hand(width: 1.5, length: side * 0.4, degrees: seconds * 6, color: .orange)
+                    hand(width: 1.5, length: side * 0.4, degrees: seconds * 6, color: .accent(.orange, monochrome: isMonochrome))
                 }
-                Circle().fill(showsSeconds ? Color.orange : Color.primary).frame(width: 8, height: 8)
+                Circle().fill(showsSeconds ? .accent(.orange, monochrome: isMonochrome) : Color.primary).frame(width: 8, height: 8)
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -153,6 +154,10 @@ public struct DateWidget: SapphireWidget {
 struct DateView: View {
     let size: WidgetSize
     let variant: String
+    @Environment(\.isWidgetMonochrome) private var isMonochrome
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var red: Color { .accent(.red, monochrome: isMonochrome) }
 
     var body: some View {
         // Nothing changes until midnight.
@@ -172,7 +177,7 @@ struct DateView: View {
             Text(date, format: .dateTime.weekday(.wide))
                 .textCase(.uppercase)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.red)
+                .foregroundStyle(red)
             Text(date, format: .dateTime.day())
                 .font(.system(size: 64, weight: .semibold, design: .rounded))
             Text(date, format: .dateTime.month(.wide))
@@ -190,7 +195,7 @@ struct DateView: View {
                 Text(date, format: .dateTime.weekday(.wide))
                     .textCase(.uppercase)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(red)
                 Text(date, format: .dateTime.month(.wide).year())
                     .font(.system(size: 20, weight: .semibold))
             }
@@ -206,7 +211,7 @@ struct DateView: View {
             Text(date, format: .dateTime.month(.wide))
                 .textCase(.uppercase)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.red)
+                .foregroundStyle(red)
             Grid(horizontalSpacing: 0, verticalSpacing: 2) {
                 GridRow {
                     ForEach(Array(CalendarDays.weekdaySymbols(calendar).enumerated()), id: \.offset) { _, symbol in
@@ -242,7 +247,7 @@ struct DateView: View {
                 Text(date, format: .dateTime.weekday(.wide))
                     .textCase(.uppercase)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(red)
             }
             HStack(spacing: 0) {
                 ForEach(days, id: \.self) { day in
@@ -266,9 +271,10 @@ struct DateView: View {
             Text("\(day)")
                 .font(.system(size: fontSize, weight: isToday ? .bold : .medium, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(isToday ? Color.white : Color.primary)
+                // On the red circle; in black and white the circle takes the text's colour, so the number flips.
+                .foregroundStyle(isToday ? (isMonochrome ? (colorScheme == .dark ? Color.black : Color.white) : Color.white) : Color.primary)
                 .frame(width: circle, height: circle)
-                .background { if isToday { Circle().fill(.red) } }
+                .background { if isToday { Circle().fill(red) } }
         } else {
             Color.clear.frame(width: circle, height: circle)
         }

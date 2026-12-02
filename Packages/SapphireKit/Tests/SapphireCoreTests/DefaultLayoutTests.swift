@@ -8,16 +8,22 @@ struct DefaultLayoutTests {
                           CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)]
 
     @Test(arguments: screens)
-    func lockScreenWidgetsStayClearOfTheClockAndLogin(screen: CGSize) {
+    func lockScreenWidgetsFitClearOfTheClockAndLogin(screen: CGSize) {
         let layout = DefaultLayouts.lockScreen
-        let (geometry, blocked) = GridGeometry.forSurface(layout, in: screen, safeZones: LockScreenSafeZones.rects(in: screen))
-        #expect(geometry.cellSize == SurfaceMetrics.preferredCellSize)
-        #expect(layout.normalized(blocked: blocked).widgets.count == layout.widgets.count)
-        for widget in layout.widgets {
-            for zone in LockScreenSafeZones.rects(in: screen) {
-                #expect(!geometry.frame(of: widget).intersects(zone))
-            }
-        }
+        #expect(layout.shown(in: .lockScreen(size: screen)).widgets.count == layout.widgets.count)
+    }
+
+    @Test(arguments: screens)
+    func desktopWidgetsFit(screen: CGSize) {
+        let layout = DefaultLayouts.desktop
+        #expect(layout.shown(in: LayoutSpace(size: screen)).widgets.count == layout.widgets.count)
+    }
+
+    @Test func fitExactlyOnTheScreenTheyWereMadeFor() {
+        let screen = CGSize(width: 1470, height: 956)
+        let lockScreen = DefaultLayouts.lockScreen, desktop = DefaultLayouts.desktop
+        #expect(lockScreen.normalized(in: .lockScreen(size: screen)) == lockScreen)
+        #expect(desktop.normalized(in: LayoutSpace(size: screen)) == desktop)
     }
 
     @Test func defaultLayoutsKeepEveryWidget() {
@@ -26,8 +32,6 @@ struct DefaultLayoutTests {
     }
 
     @Test func mediumWidgetsMatchTheSystemNowPlayingControls() {
-        let geometry = GridGeometry(bounds: CGRect(x: 0, y: 0, width: 2000, height: 2000), columns: 2, rows: 1,
-                                    preferredCellSize: SurfaceMetrics.preferredCellSize, spacing: SurfaceMetrics.spacing)
-        #expect(geometry.frame(at: GridPosition(column: 0, row: 0), span: WidgetSize.medium.span).size == CGSize(width: 368, height: 176))
+        #expect(WidgetSize.medium.points == CGSize(width: 368, height: 176))
     }
 }

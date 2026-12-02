@@ -11,7 +11,7 @@ struct LayoutPicker: View {
 
     var body: some View {
         let picked = kind.variant(of: widget)
-        let size = layouts.grid(on: surface).geometry.frame(at: GridPosition(column: 0, row: 0), span: widget.size.span).size
+        let size = widget.size.points
         // Medium widgets are wide, so one to a row; the squarer sizes go two or three across.
         LazyVGrid(columns: [GridItem(.adaptive(minimum: widget.size == .medium ? 200 : 92), spacing: 10)], spacing: 12) {
             ForEach(kind.variants(for: widget.size)) { variant in
@@ -79,19 +79,23 @@ struct BackgroundControls: View {
                 Text(style.displayName).tag(style)
             }
         }
-        switch background.style {
-        case .solid:
-            ColorPicker("Color", selection: colorBinding(default: WidgetBackground.defaultSolidColor), supportsOpacity: true)
-        case .none:
-            EmptyView()
-        default:
-            Toggle("Tint", isOn: Binding { background.tint != nil } set: { isOn in
-                change { $0.tint = isOn ? Self.starterTint : nil }
-            })
-            if background.tint != nil {
-                ColorPicker("Tint color", selection: colorBinding(default: Self.starterTint), supportsOpacity: true)
+        // A monochrome widget has a dark tint of its own, so its colours can't be changed; they're kept for later.
+        Group {
+            switch background.style {
+            case .solid:
+                ColorPicker("Color", selection: colorBinding(default: WidgetBackground.defaultSolidColor), supportsOpacity: true)
+            case .none:
+                EmptyView()
+            default:
+                Toggle("Tint", isOn: Binding { background.tint != nil } set: { isOn in
+                    change { $0.tint = isOn ? Self.starterTint : nil }
+                })
+                if background.tint != nil {
+                    ColorPicker("Tint color", selection: colorBinding(default: Self.starterTint), supportsOpacity: true)
+                }
             }
         }
+        .disabled(widget.isMonochrome)
         if widget.background != nil {
             Button("Use Standard Background") {
                 layouts.setBackground(nil, for: widget.id, on: surface)

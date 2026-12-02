@@ -116,6 +116,7 @@ public struct BatteryWidget: SapphireWidget {
 
 struct BatteryView: View {
     @Environment(BatteryState.self) private var battery
+    @Environment(\.isWidgetMonochrome) private var isMonochrome
     let size: WidgetSize
     let showsBar: Bool
 
@@ -168,7 +169,7 @@ struct BatteryView: View {
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: reading.isCharging ? "bolt.fill" : "laptopcomputer")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(reading.isCharging ? Color.green : Color.primary)
+                .foregroundStyle(reading.isCharging ? .accent(.green, monochrome: isMonochrome) : Color.primary)
             Spacer(minLength: 0)
             Text("\(reading.percent)%")
                 .font(.system(size: 42, weight: .semibold, design: .rounded))
@@ -198,7 +199,7 @@ struct BatteryView: View {
             bar(reading, height: 18)
             HStack(spacing: 5) {
                 if reading.isCharging {
-                    Image(systemName: "bolt.fill").foregroundStyle(.green)
+                    Image(systemName: "bolt.fill").foregroundStyle(Color.accent(.green, monochrome: isMonochrome))
                 }
                 Text(status(reading)).foregroundStyle(.secondary)
             }
@@ -240,8 +241,8 @@ struct BatteryView: View {
     }
 
     private func color(_ reading: BatteryReading) -> Color {
-        if reading.isCharging || reading.isOnPower { return .green }
-        return reading.percent <= 20 ? .red : .primary
+        if reading.isCharging || reading.isOnPower { return .accent(.green, monochrome: isMonochrome) }
+        return reading.percent <= 20 ? .accent(.red, monochrome: isMonochrome) : .primary
     }
 
     private func status(_ reading: BatteryReading) -> String {

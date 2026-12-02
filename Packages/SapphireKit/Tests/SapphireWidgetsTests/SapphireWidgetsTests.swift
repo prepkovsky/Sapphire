@@ -39,7 +39,7 @@ struct WidgetCatalogTests {
 
     @Test func hidesOnlyOnTheLockScreen() throws {
         let kind = try #require(WidgetCatalog.kind("nowPlaying"))
-        var widget = WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 0, row: 0))
+        var widget = WidgetInstance(kind: "nowPlaying", size: .medium, center: RelativePoint(x: 0.5, y: 0.5))
         #expect(kind.privacy(for: widget, on: .lockScreen) == .full)
         widget.privacy = .redacted
         #expect(kind.privacy(for: widget, on: .lockScreen) == .redacted)
@@ -60,7 +60,7 @@ struct WidgetVariantTests {
 
     @Test func drawsThePickedLayoutOrTheFirst() throws {
         let kind = try #require(WidgetCatalog.kind("nowPlaying"))
-        var widget = WidgetInstance(kind: "nowPlaying", size: .small, position: GridPosition(column: 0, row: 0))
+        var widget = WidgetInstance(kind: "nowPlaying", size: .small, center: RelativePoint(x: 0.5, y: 0.5))
         #expect(kind.variant(of: widget) == "classic")
         widget.variants[.small] = "artwork"
         #expect(kind.variant(of: widget) == "artwork")

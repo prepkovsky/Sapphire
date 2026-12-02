@@ -77,8 +77,7 @@ struct WidgetLibrary: View {
 
     /// This kind's widgets on the surface, as the canvas shows them, in the order they were added.
     private func placed(_ kind: WidgetKind) -> [WidgetInstance] {
-        layouts.document[editor.surface].normalized(blocked: layouts.blockedCells(on: editor.surface))
-            .widgets.filter { $0.kind == kind.id }
+        layouts.shown(on: editor.surface).widgets.filter { $0.kind == kind.id }
     }
 
     /// Where it is if it's placed, or the sizes it comes in if not.

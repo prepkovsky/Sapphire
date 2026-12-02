@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import SapphireCore
@@ -31,19 +32,20 @@ struct LayoutStoreTests {
     private var store: LayoutStore { LayoutStore(directory: directory) }
 
     private let document = LayoutDocument(
-        lockScreen: WidgetGrid(columns: 8, rows: 5, widgets: [
-            WidgetInstance(kind: "nowPlaying", size: .medium, position: GridPosition(column: 3, row: 3)),
+        lockScreen: SurfaceLayout(widgets: [
+            WidgetInstance(kind: "nowPlaying", size: .medium, center: RelativePoint(x: 0.25, y: 0.5)),
         ]),
-        desktop: WidgetGrid(columns: 8, rows: 5)
+        desktop: SurfaceLayout()
     )
+    private let screen = CGSize(width: 1470, height: 956)
 
     @Test func reportsAMissingFile() {
-        guard case .missing = store.load() else { Issue.record("expected .missing"); return }
+        guard case .missing = store.load(screenSize: screen) else { Issue.record("expected .missing"); return }
     }
 
     @Test func savesAndLoads() throws {
         try store.save(document)
-        guard case .loaded(let loaded) = store.load() else { Issue.record("expected .loaded"); return }
+        guard case .loaded(let loaded) = store.load(screenSize: screen) else { Issue.record("expected .loaded"); return }
         #expect(loaded == document)
         #expect(loaded.schemaVersion == LayoutDocument.currentSchemaVersion)
     }
@@ -51,13 +53,13 @@ struct LayoutStoreTests {
     @Test func refusesAFileFromANewerVersion() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(#"{"schemaVersion": 99, "somethingNew": true}"#.utf8).write(to: store.fileURL)
-        guard case .newerVersion(99) = store.load() else { Issue.record("expected .newerVersion(99)"); return }
+        guard case .newerVersion(99) = store.load(screenSize: screen) else { Issue.record("expected .newerVersion(99)"); return }
     }
 
     @Test func reportsAnUnreadableFile() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: store.fileURL)
-        guard case .unreadable = store.load() else { Issue.record("expected .unreadable"); return }
+        guard case .unreadable = store.load(screenSize: screen) else { Issue.record("expected .unreadable"); return }
     }
 
     @Test func movesAnUnreadableFileAside() throws {
@@ -66,13 +68,49 @@ struct LayoutStoreTests {
         let destination = try store.moveAside()
         #expect(destination.lastPathComponent.hasPrefix("layouts.unreadable-"))
         #expect(FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
-        guard case .missing = store.load() else { Issue.record("expected .missing after moving aside"); return }
+        guard case .missing = store.load(screenSize: screen) else { Issue.record("expected .missing after moving aside"); return }
     }
 
     @Test func readsAndWritesEachSurface() {
         var copy = document
         #expect(copy[.lockScreen].widgets.count == 1)
-        copy[.desktop] = WidgetGrid(columns: 2, rows: 2)
-        #expect(copy.desktop.columns == 2)
+        copy[.desktop] = DefaultLayouts.desktop
+        #expect(copy.desktop.widgets.count == 4)
+    }
+
+    /// A version 1 file as yesterday's Sapphire wrote it: a 6 x 4 grid, with Now Playing medium in column 2, row 2.
+    private let gridFile = #"""
+    {"schemaVersion": 1,
+     "lockScreen": {"columns": 6, "rows": 4, "widgets": [
+       {"id": "00000000-0000-0000-0000-000000000001", "kind": "nowPlaying", "size": "medium",
+        "position": {"column": 2, "row": 2}, "options": {"showsLyrics": true},
+        "variants": {"medium": "glow"}, "background": {"style": "clear"}}]},
+     "desktop": {"columns": 7, "rows": 4, "widgets": []}}
+    """#
+
+    @Test func upgradesAGridLayoutToTheSameSpot() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(gridFile.utf8).write(to: store.fileURL)
+        guard case .upgraded(let upgraded, from: 1) = store.load(screenSize: screen) else {
+            Issue.record("expected .upgraded from 1"); return
+        }
+        #expect(upgraded.schemaVersion == 2)
+        let widget = try #require(upgraded.lockScreen.widgets.first)
+        // Where the grid put it on a 14-inch MacBook: 167 + 2 x 192 across, 102 + 2 x 192 down.
+        #expect(LayoutSpace(size: screen).frame(of: widget) == CGRect(x: 551, y: 486, width: 368, height: 176))
+        #expect(widget.options == .object(["showsLyrics": .bool(true)]))
+        #expect(widget.variants == [.medium: "glow"])
+        #expect(widget.background?.style == .clear)
+    }
+
+    @Test func backsUpTheOldFileOnce() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(gridFile.utf8).write(to: store.fileURL)
+        let backup = try store.backUp(version: 1)
+        #expect(backup.lastPathComponent == "layouts.v1-backup.json")
+        try store.save(document)
+        // A second backup keeps the first, which is the original.
+        try store.backUp(version: 1)
+        #expect(try String(contentsOf: backup, encoding: .utf8) == gridFile)
     }
 }

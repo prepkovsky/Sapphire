@@ -11,20 +11,21 @@ final class EditorModel {
 
     /// Where the last widget given a new size from a menu was before that, and where it went. While it stays there,
     /// sizes keep being picked from its first place, so going back to the old size puts it back.
-    @ObservationIgnored private var sizeAnchor: (id: WidgetInstance.ID, anchor: GridPosition, placed: GridPosition)?
+    @ObservationIgnored private var sizeAnchor: (id: WidgetInstance.ID, corner: CGPoint, placed: RelativePoint)?
 
-    /// Gives a widget a new size, keeping it where it is: if the new size would cover a blocked cell or another
-    /// widget, it shifts as little as it can.
+    /// Gives a widget a new size, keeping its top-left corner where it is: if the new size would cover the clock,
+    /// the login or another widget, it shifts as little as it can.
     func setSize(_ size: WidgetSize, of id: WidgetInstance.ID, in layouts: LayoutModel) {
         guard let widget = layouts.widget(id, on: surface), widget.size != size else { return }
-        let anchor = sizeAnchor.flatMap { $0.id == id && $0.placed == widget.position ? $0.anchor : nil } ?? widget.position
-        guard layouts.resizeWidget(id, to: size, near: anchor, on: surface),
+        let corner = sizeAnchor.flatMap { $0.id == id && $0.placed == widget.center ? $0.corner : nil }
+            ?? layouts.space(on: surface).frame(of: widget).origin
+        guard layouts.resizeWidget(id, to: size, corner: corner, on: surface),
               let resized = layouts.widget(id, on: surface)
         else {
             notice = "There's no room for a \(size.displayName.lowercased()) widget."
             return
         }
-        sizeAnchor = (id, anchor, resized.position)
+        sizeAnchor = (id, corner, resized.center)
         notice = nil
     }
 }

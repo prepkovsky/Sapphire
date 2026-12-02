@@ -1,10 +1,11 @@
+import AppKit
 import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// The lock screen at a larger scale, for arranging widgets by hand. Widgets are dragged into place, resized by their
-/// corner, or dropped in from the library; everything snaps to the grid and stays off the clock and the login,
-/// which light up while dragging.
+/// The lock screen at a larger scale, for arranging widgets by hand. Widgets are dragged anywhere, resized by their
+/// corner, or dropped in from the library. While dragging, they line up with guides, unless ⌘ is held, and stay off
+/// the clock and the login, which light up.
 struct EditorCanvas: View {
     @Environment(LayoutModel.self) private var layouts
     @Bindable var editor: EditorModel
@@ -20,6 +21,15 @@ struct EditorCanvas: View {
         var id: WidgetInstance.ID
         var kind: Kind
         var translation: CGSize
+        /// Off while ⌘ is held.
+        var snaps: Bool
+    }
+
+    /// Where the dragged widget would land, in the screen's points.
+    struct Target {
+        var frame: CGRect
+        var fits: Bool
+        var guides: SnapResult
     }
 
     private var surface: Surface { editor.surface }
@@ -35,7 +45,7 @@ struct EditorCanvas: View {
                 if let notice = editor.notice {
                     Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else {
-                    Text("Drag to move · Drag the corner to resize · Right-click for more · Delete removes the selected widget")
+                    Text("Drag anywhere · Hold ⌘ to place without guides · Drag the corner to resize · Right-click for more · Delete removes the selected widget")
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -61,9 +71,7 @@ struct EditorCanvas: View {
     private func canvas(fitting available: CGSize) -> some View {
         let screen = LayoutModel.mainScreenSize
         let scale = min(available.width / screen.width, available.height / screen.height)
-        let layout = layouts.document[surface]
-        let (geometry, blocked) = layouts.grid(on: surface)
-        let grid = EditorGrid(layout: layout, geometry: geometry, blocked: blocked, scale: scale)
+        let view = CanvasSpace(layout: layouts.shown(on: surface), space: layouts.space(on: surface), scale: scale)
 
         return ZStack(alignment: .topLeading) {
             LockScreenBackdrop()
@@ -76,18 +84,13 @@ struct EditorCanvas: View {
                     isFocused = true
                 }
             if drag != nil || isDropTarget {
-                cells(grid)
+                blockedZones(view)
             }
-            if let target = target(grid) {
-                RoundedRectangle(cornerRadius: WidgetView.cornerRadius * scale, style: .continuous)
-                    .fill(target.fits ? Color.white.opacity(0.15) : Color.red.opacity(0.3))
-                    .strokeBorder(target.fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .frame(width: target.frame.width, height: target.frame.height)
-                    .offset(x: target.frame.minX, y: target.frame.minY)
-                    .allowsHitTesting(false)
+            if let target = target(view) {
+                outline(target, view: view)
             }
-            ForEach(layout.normalized(blocked: blocked).widgets) { widget in
-                card(widget, grid: grid)
+            ForEach(view.layout.widgets) { widget in
+                card(widget, view: view)
             }
         }
         .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
@@ -98,32 +101,49 @@ struct EditorCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Every cell while dragging, with the ones under the clock and login in red.
-    private func cells(_ grid: EditorGrid) -> some View {
-        ForEach(0..<grid.layout.rows, id: \.self) { row in
-            ForEach(0..<grid.layout.columns, id: \.self) { column in
-                let position = GridPosition(column: column, row: row)
-                let frame = grid.frame(at: position, size: .small)
-                RoundedRectangle(cornerRadius: 10 * grid.scale, style: .continuous)
-                    .fill(grid.blocked.contains(position) ? Color.red.opacity(0.22) : Color.white.opacity(0.05))
-                    .strokeBorder(Color.white.opacity(0.12))
-                    .frame(width: frame.width, height: frame.height)
-                    .offset(x: frame.minX, y: frame.minY)
-                    .allowsHitTesting(false)
-            }
+    /// The clock and the login, which widgets keep clear of, while something is being dragged.
+    private func blockedZones(_ view: CanvasSpace) -> some View {
+        ForEach(Array(view.space.blocked.enumerated()), id: \.offset) { _, zone in
+            let frame = view.scaled(zone)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.red.opacity(0.22))
+                .strokeBorder(Color.red.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .frame(width: frame.width, height: frame.height)
+                .offset(x: frame.minX, y: frame.minY)
+                .allowsHitTesting(false)
         }
     }
 
-    private func card(_ widget: WidgetInstance, grid: EditorGrid) -> some View {
-        let frame = grid.frame(at: widget.position, size: widget.size)
+    /// Where the widget will land, and the guides it lines up with.
+    private func outline(_ target: Target, view: CanvasSpace) -> some View {
+        let frame = view.scaled(target.frame)
+        let canvas = view.scaled(view.space.bounds)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
+                .fill(target.fits ? Color.white.opacity(0.15) : Color.red.opacity(0.3))
+                .strokeBorder(target.fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                .frame(width: frame.width, height: frame.height)
+                .offset(x: frame.minX, y: frame.minY)
+            ForEach(target.guides.verticalGuides, id: \.self) { x in
+                Rectangle().fill(Color.yellow).frame(width: 1, height: canvas.height).offset(x: x * view.scale)
+            }
+            ForEach(target.guides.horizontalGuides, id: \.self) { y in
+                Rectangle().fill(Color.yellow).frame(width: canvas.width, height: 1).offset(y: y * view.scale)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func card(_ widget: WidgetInstance, view: CanvasSpace) -> some View {
+        let frame = view.scaled(view.space.frame(of: widget))
         let isSelected = editor.selection == widget.id
         let moving = drag.flatMap { $0.id == widget.id && $0.kind == .move ? $0.translation : nil }
         let isHidden = surface == .lockScreen
             && WidgetCatalog.kind(widget.kind)?.privacy(for: widget, on: .lockScreen) == .hidden
         return ZStack(alignment: .bottomTrailing) {
             WidgetView(widget: widget, surface: surface, isPreview: true)
-                .frame(width: frame.width / grid.scale, height: frame.height / grid.scale)
-                .scaleEffect(grid.scale, anchor: .topLeading)
+                .frame(width: frame.width / view.scale, height: frame.height / view.scale)
+                .scaleEffect(view.scale, anchor: .topLeading)
                 .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                 .opacity(isHidden ? 0.4 : 1)
                 .overlay {
@@ -139,7 +159,7 @@ struct EditorCanvas: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { select(widget.id) }
-                .gesture(moveGesture(widget, grid: grid))
+                .gesture(moveGesture(widget, view: view))
                 .contextMenu { menu(for: widget) }
             if isSelected {
                 Circle()
@@ -147,13 +167,13 @@ struct EditorCanvas: View {
                     .strokeBorder(.white, lineWidth: 2)
                     .frame(width: 16, height: 16)
                     .offset(x: 5, y: 5)
-                    .gesture(resizeGesture(widget, grid: grid))
+                    .gesture(resizeGesture(widget, view: view))
                     .help("Drag to resize")
             }
         }
         .frame(width: frame.width, height: frame.height)
         .overlay {
-            RoundedRectangle(cornerRadius: WidgetView.cornerRadius * grid.scale, style: .continuous)
+            RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
                 .strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
                 .allowsHitTesting(false)
         }
@@ -164,26 +184,33 @@ struct EditorCanvas: View {
 
     // MARK: Gestures and drops
 
-    private func moveGesture(_ widget: WidgetInstance, grid: EditorGrid) -> some Gesture {
+    private static var snaps: Bool { !NSEvent.modifierFlags.contains(.command) }
+
+    private func moveGesture(_ widget: WidgetInstance, view: CanvasSpace) -> some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
                 if editor.selection != widget.id { select(widget.id) }
-                drag = Drag(id: widget.id, kind: .move, translation: value.translation)
+                drag = Drag(id: widget.id, kind: .move, translation: value.translation, snaps: Self.snaps)
             }
             .onEnded { value in
-                let position = grid.position(movingTo: value.translation, from: widget)
-                editor.notice = layouts.moveWidget(widget.id, to: position, on: surface) ? nil : "There's no room there."
+                let final = Drag(id: widget.id, kind: .move, translation: value.translation, snaps: Self.snaps)
+                if let target = target(of: final, view: view) {
+                    // A drop slightly over something lands at the nearest place it fits.
+                    let moved = layouts.moveWidget(widget.id, to: view.space.center(of: target.frame), on: surface,
+                                                   reach: LayoutModel.dropReach)
+                    editor.notice = moved ? nil : "There's no room there."
+                }
                 drag = nil
             }
     }
 
-    private func resizeGesture(_ widget: WidgetInstance, grid: EditorGrid) -> some Gesture {
+    private func resizeGesture(_ widget: WidgetInstance, view: CanvasSpace) -> some Gesture {
         DragGesture(minimumDistance: 1)
             .onChanged { value in
-                drag = Drag(id: widget.id, kind: .resize, translation: value.translation)
+                drag = Drag(id: widget.id, kind: .resize, translation: value.translation, snaps: false)
             }
             .onEnded { value in
-                let size = grid.size(resizing: widget, by: value.translation)
+                let size = view.size(resizing: widget, by: value.translation)
                 let resized = layouts.resizeWidget(widget.id, to: size, on: surface)
                 editor.notice = resized ? nil : "A \(size.displayName.lowercased()) widget doesn't fit there."
                 drag = nil
@@ -202,21 +229,24 @@ struct EditorCanvas: View {
         return false
     }
 
-    /// Where the dragged widget would land, and whether it fits there.
-    private func target(_ grid: EditorGrid) -> (frame: CGRect, fits: Bool)? {
-        guard let drag, let widget = layouts.widget(drag.id, on: surface) else { return nil }
-        let position: GridPosition
-        let size: WidgetSize
+    private func target(_ view: CanvasSpace) -> Target? {
+        drag.flatMap { target(of: $0, view: view) }
+    }
+
+    /// Where a drag would put its widget, and whether it fits there.
+    private func target(of drag: Drag, view: CanvasSpace) -> Target? {
+        guard let widget = view.layout.widgets.first(where: { $0.id == drag.id }) else { return nil }
+        let start = view.space.frame(of: widget)
         switch drag.kind {
         case .move:
-            position = grid.position(movingTo: drag.translation, from: widget)
-            size = widget.size
+            let moved = start.offsetBy(dx: drag.translation.width / view.scale, dy: drag.translation.height / view.scale)
+            let (snapped, fits) = view.layout.dragTarget(for: widget.id, at: moved, in: view.space, snapping: drag.snaps)
+            return Target(frame: snapped.frame, fits: fits, guides: snapped)
         case .resize:
-            position = widget.position
-            size = grid.size(resizing: widget, by: drag.translation)
+            let frame = CGRect(origin: start.origin, size: view.size(resizing: widget, by: drag.translation).points)
+            return Target(frame: frame, fits: view.layout.canPlace(frame, in: view.space, ignoring: widget.id),
+                          guides: SnapResult(frame: frame))
         }
-        let fits = grid.layout.canPlace(size, at: position, blocked: grid.blocked, ignoring: widget.id)
-        return (grid.frame(at: position, size: size), fits)
     }
 
     @ViewBuilder
@@ -257,31 +287,22 @@ struct EditorCanvas: View {
     }
 }
 
-/// The grid's maths in the canvas's scaled-down coordinates.
-private struct EditorGrid {
-    let layout: WidgetGrid
-    let geometry: GridGeometry
-    let blocked: Set<GridPosition>
+/// The surface's maths in the canvas's scaled-down coordinates.
+private struct CanvasSpace {
+    let layout: SurfaceLayout
+    let space: LayoutSpace
     let scale: CGFloat
 
-    func frame(at position: GridPosition, size: WidgetSize) -> CGRect {
-        let frame = geometry.frame(at: position, span: size.span)
-        return CGRect(x: frame.minX * scale, y: frame.minY * scale, width: frame.width * scale, height: frame.height * scale)
-    }
-
-    /// The cell a widget snaps to after being dragged by `translation`.
-    func position(movingTo translation: CGSize, from widget: WidgetInstance) -> GridPosition {
-        let start = geometry.frame(of: widget).origin
-        let point = CGPoint(x: start.x + translation.width / scale, y: start.y + translation.height / scale)
-        return geometry.position(nearest: point, span: widget.size.span)
+    func scaled(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
     }
 
     /// The widget's size closest to the box its corner has been dragged to, among the sizes it comes in.
     func size(resizing widget: WidgetInstance, by translation: CGSize) -> WidgetSize {
-        let frame = geometry.frame(of: widget)
-        let step = geometry.cellSize + geometry.spacing
-        let columns = max(1, Int(((frame.width + translation.width / scale + geometry.spacing) / step).rounded()))
-        let rows = max(1, Int(((frame.height + translation.height / scale + geometry.spacing) / step).rounded()))
+        let frame = space.frame(of: widget)
+        let step = SurfaceMetrics.unit + SurfaceMetrics.spacing
+        let columns = max(1, Int(((frame.width + translation.width / scale + SurfaceMetrics.spacing) / step).rounded()))
+        let rows = max(1, Int(((frame.height + translation.height / scale + SurfaceMetrics.spacing) / step).rounded()))
         let sizes = WidgetCatalog.kind(widget.kind)?.sizes ?? [widget.size]
         return sizes.min { distance($0, columns, rows) < distance($1, columns, rows) } ?? widget.size
     }

@@ -1,20 +1,23 @@
+import CoreGraphics
 import Foundation
 
 /// Everything in `layouts.json`: one layout per surface, shown on every display.
+///
+/// Version 1 placed widgets on a grid of cells; version 2 places them freely. Version 1 files are converted on load.
 public struct LayoutDocument: Hashable, Codable, Sendable {
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
-    public var lockScreen: WidgetGrid
-    public var desktop: WidgetGrid
+    public var lockScreen: SurfaceLayout
+    public var desktop: SurfaceLayout
 
-    public init(lockScreen: WidgetGrid, desktop: WidgetGrid) {
+    public init(lockScreen: SurfaceLayout, desktop: SurfaceLayout) {
         schemaVersion = Self.currentSchemaVersion
         self.lockScreen = lockScreen
         self.desktop = desktop
     }
 
-    public subscript(surface: Surface) -> WidgetGrid {
+    public subscript(surface: Surface) -> SurfaceLayout {
         get {
             switch surface {
             case .lockScreen: lockScreen
@@ -34,6 +37,8 @@ public struct LayoutDocument: Hashable, Codable, Sendable {
 public struct LayoutStore: Sendable {
     public enum LoadResult: Sendable {
         case loaded(LayoutDocument)
+        /// Converted from an older version. Keep a copy of the old file (`backUp(version:)`) before saving over it.
+        case upgraded(LayoutDocument, from: Int)
         /// No file yet: start from the defaults.
         case missing
         /// Written by a newer Sapphire. Use the defaults and never save over it, or going back a version
@@ -54,7 +59,8 @@ public struct LayoutStore: Sendable {
         LayoutStore(directory: URL.applicationSupportDirectory.appending(path: "Sapphire"))
     }
 
-    public func load() -> LoadResult {
+    /// `screenSize` is the main display's, which version 1's grid positions are worked out on.
+    public func load(screenSize: CGSize) -> LoadResult {
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
@@ -66,7 +72,10 @@ public struct LayoutStore: Sendable {
         do {
             let version = try JSONDecoder().decode(VersionHeader.self, from: data).schemaVersion
             guard version <= LayoutDocument.currentSchemaVersion else { return .newerVersion(version) }
-            // Migrations from older versions go here, once there are any.
+            if version == 1 {
+                let old = try JSONDecoder().decode(GridLayoutDocument.self, from: data)
+                return .upgraded(old.converted(screenSize: screenSize), from: 1)
+            }
             return .loaded(try JSONDecoder().decode(LayoutDocument.self, from: data))
         } catch {
             return .unreadable(String(describing: error))
@@ -78,6 +87,17 @@ public struct LayoutStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(document).write(to: fileURL, options: .atomic)
+    }
+
+    /// Copies the file as it is to `layouts.v<version>-backup.json`, before an upgrade saves over it. An existing
+    /// backup of that version is kept: it's the older one.
+    @discardableResult
+    public func backUp(version: Int) throws -> URL {
+        let destination = fileURL.deletingLastPathComponent().appending(path: "layouts.v\(version)-backup.json")
+        if !FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) {
+            try FileManager.default.copyItem(at: fileURL, to: destination)
+        }
+        return destination
     }
 
     /// Renames an unreadable file to `layouts.unreadable-<date>.json`, so it's kept but no longer in the way.
