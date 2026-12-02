@@ -12,11 +12,17 @@ final class WidgetPanel: NSPanel {
         hasShadow = false
         isMovable = false
         hidesOnDeactivate = false
-        let hostingView = FirstClickHostingView(rootView: content)
+        let hostingView = FirstClickHostingView(rootView: AnyView(content))
         // Keep the window the size of its grid cells instead of the view's ideal size.
         hostingView.sizingOptions = []
         contentView = hostingView
         setFrame(frame, display: false)
+    }
+
+    /// Swaps what the window shows. The widget keeps what it was doing, such as a running timer or a graph's
+    /// history, when it's still the same kind of view.
+    func setContent(_ content: some View) {
+        (contentView as? FirstClickHostingView<AnyView>)?.rootView = AnyView(content)
     }
 
     override var canBecomeKey: Bool { false }

@@ -1,14 +1,15 @@
 import AppKit
 import NowPlayingKit
 import OSLog
+import SapphireCore
 import SapphireWidgets
 
 /// Everything Sapphire runs, created once at launch.
 final class AppServices {
     let lockState = LockStateMonitor()
     let layouts = LayoutModel()
-    let battery = BatteryState()
     let nowPlaying: NowPlayingState
+    let widgets: WidgetServices
     let lockScreen: LockScreenHost
     let desktop: DesktopHost
     let editor: LayoutEditorWindow
@@ -24,15 +25,27 @@ final class AppServices {
         // Only used for widgets that have lyrics turned on.
         let lyrics = LRCLibLyricsSource(userAgent: "Sapphire \(Bundle.main.appVersion) (https://github.com/prepkovsky/Sapphire)")
         nowPlaying = NowPlayingState(source: adapter, lyricsSource: lyrics)
-        lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, nowPlaying: nowPlaying, battery: battery)
-        desktop = DesktopHost(lockState: lockState, layouts: layouts, nowPlaying: nowPlaying, battery: battery)
-        editor = LayoutEditorWindow(layouts: layouts, nowPlaying: nowPlaying, battery: battery, lockScreen: lockScreen,
-                                    desktop: desktop)
+        widgets = WidgetServices(nowPlaying: nowPlaying)
+        lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, widgets: widgets)
+        desktop = DesktopHost(lockState: lockState, layouts: layouts, widgets: widgets)
+        editor = LayoutEditorWindow(layouts: layouts, widgets: widgets, lockScreen: lockScreen, desktop: desktop)
+        removeUnusedPhotos()
         if orphans > 0 { log.notice("Stopped \(orphans, privacy: .public) adapters left over from an earlier run") }
         if adapter == nil { log.error("MediaRemoteAdapter.framework is missing from the app bundle") }
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.shutDown() }
         }
+    }
+
+    /// Photo widgets keep copies of their photos; those of widgets that are gone can go. Not when the layout is
+    /// one a newer version wrote, which may hold widgets this one can't see.
+    private func removeUnusedPhotos() {
+        guard !layouts.isReadOnly else { return }
+        let albums = Set(Surface.allCases
+            .flatMap { layouts.document[$0].widgets }
+            .filter { $0.kind == PhotoFrameWidget.kind }
+            .compactMap { LayoutModel.options(of: $0, as: PhotoFrameWidget.self).album })
+        Task.detached(priority: .background) { PhotoAlbum.removeAlbums(except: albums) }
     }
 
     /// The adapter would otherwise keep running after Sapphire quits.

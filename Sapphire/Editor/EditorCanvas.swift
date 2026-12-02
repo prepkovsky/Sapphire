@@ -40,12 +40,18 @@ struct EditorCanvas: View {
                 canvas(fitting: proxy.size)
             }
             .padding(24)
+            // Clicking around the screen, like clicking an empty part of it, deselects.
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { deselect() }
+            }
             Divider()
             HStack {
                 if let notice = editor.notice {
                     Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else {
-                    Text("Drag anywhere · Hold ⌘ to place without guides · Drag the corner to resize · Right-click for more · Delete removes the selected widget")
+                    Text("Drag anywhere · Hold ⌘ to place without guides · Drag the corner to resize · Right-click for more · Delete removes the selected widget · Esc deselects it")
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -64,6 +70,17 @@ struct EditorCanvas: View {
             editor.selection = nil
             return .handled
         }
+        .onKeyPress(.escape) {
+            guard editor.selection != nil else { return .ignored }
+            deselect()
+            return .handled
+        }
+    }
+
+    /// Back to the whole surface's settings.
+    private func deselect() {
+        editor.selection = nil
+        isFocused = true
     }
 
     // MARK: Canvas
@@ -79,10 +96,7 @@ struct EditorCanvas: View {
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    editor.selection = nil
-                    isFocused = true
-                }
+                .onTapGesture { deselect() }
             if drag != nil || isDropTarget {
                 blockedZones(view)
             }
@@ -220,6 +234,10 @@ struct EditorCanvas: View {
     /// A widget dragged in from the library, centred where it was dropped.
     private func drop(_ kinds: [String], at location: CGPoint, scale: CGFloat) -> Bool {
         guard let kind = kinds.first.flatMap(WidgetCatalog.kind) else { return false }
+        guard kind.allows(surface) else {
+            editor.notice = WidgetLibrary.notAllowed(kind, on: surface)
+            return false
+        }
         let point = CGPoint(x: location.x / scale, y: location.y / scale)
         if let added = layouts.addWidget(kind, near: point, on: surface) {
             select(added.id)
@@ -282,6 +300,7 @@ struct EditorCanvas: View {
 
     private func select(_ id: WidgetInstance.ID) {
         editor.selection = id
+        editor.showsSurfaceSettings = false
         editor.notice = nil
         isFocused = true
     }

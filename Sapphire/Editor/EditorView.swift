@@ -12,7 +12,14 @@ final class EditorModel {
             notice = nil
         }
     }
-    var selection: WidgetInstance.ID?
+    var selection: WidgetInstance.ID? {
+        didSet {
+            // Picking a widget shows its settings, even if the surface's were showing.
+            if selection != oldValue { showsSurfaceSettings = selection == nil }
+        }
+    }
+    /// Whether the inspector shows the whole surface's settings while a widget is selected.
+    var showsSurfaceSettings = true
     var notice: String?
 
     /// Where the last widget given a new size from a menu was before that, and where it went. While it stays there,

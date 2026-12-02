@@ -10,10 +10,25 @@ struct WidgetInspector: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
-        if let id = editor.selection, let widget = layouts.widget(id, on: editor.surface) {
-            settings(for: widget)
-        } else {
-            surfaceSettings
+        let selected = editor.selection.flatMap { layouts.widget($0, on: editor.surface) }
+        VStack(spacing: 0) {
+            if let selected {
+                // The whole surface's settings stay a click away while a widget is selected.
+                Picker("Settings for", selection: $editor.showsSurfaceSettings) {
+                    Text(editor.surface == .lockScreen ? "Lock Screen" : "Desktop").tag(true)
+                    Text(WidgetCatalog.kind(selected.kind)?.displayName ?? "Widget").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            }
+            if let selected, !editor.showsSurfaceSettings {
+                settings(for: selected)
+            } else {
+                surfaceSettings
+            }
         }
     }
 
@@ -57,7 +72,9 @@ struct WidgetInspector: View {
                 }
             }
             Section {
-                Text("Select a widget to change it, or drag one in from the sidebar.")
+                Text(editor.selection == nil
+                     ? "Select a widget to change it, or drag one in from the sidebar."
+                     : "These apply to the whole \(editor.surface == .lockScreen ? "lock screen" : "desktop"). Switch back above to change the selected widget.")
                     .foregroundStyle(.secondary)
             }
             if layouts.isReadOnly {
@@ -125,6 +142,10 @@ struct WidgetInspector: View {
                 Text("Black and white: artwork goes grey, coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off.")
             }
             options(for: widget)
+            WidgetOptionsSections(widget: widget, surface: editor.surface)
+            if editor.surface == .lockScreen, let kind {
+                privacySection(for: widget, kind: kind)
+            }
             Section {
                 Button("Remove Widget", role: .destructive) {
                     layouts.removeWidget(widget.id, on: editor.surface)
@@ -158,20 +179,6 @@ struct WidgetInspector: View {
             } footer: {
                 Text("Little bars in the corner that bounce while something plays and rest when it's paused.")
             }
-            if editor.surface == .lockScreen {
-                Section {
-                    Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
-                        Text("Song and artwork").tag(PrivacyLevel.full)
-                        Text("Just “Playing”").tag(PrivacyLevel.redacted)
-                        Text("Nothing").tag(PrivacyLevel.hidden)
-                    }
-                    .pickerStyle(.radioGroup)
-                } header: {
-                    Text("On the Lock Screen")
-                } footer: {
-                    Text("Anyone at your Mac can see the lock screen, so you can show less there.")
-                }
-            }
             Section {
                 Toggle("Lyrics", isOn: Binding {
                     layouts.widget(widget.id, on: editor.surface).map(LayoutModel.showsLyrics) ?? false
@@ -184,6 +191,35 @@ struct WidgetInspector: View {
                      ? (widget.size == .small ? "Small widgets have no room for lyrics." : "This layout has no room for lyrics.")
                      : "Shows the line being sung. Lyrics come from LRCLIB (lrclib.net), which receives each new song's title, artist, album and length.")
             }
+        case SystemStatsWidget.kind:
+            let current = layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: SystemStatsWidget.self) }
+                ?? SystemStatsWidget.defaultOptions
+            Section {
+                ForEach(SystemMetric.allCases, id: \.self) { metric in
+                    Toggle(metric.displayName, isOn: Binding {
+                        current.shows(metric)
+                    } set: { shows in
+                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.surface) { $0.setShows(shows, metric) }
+                    })
+                    // Something always has to show.
+                    .disabled(current.shows(metric) && current.metrics == [metric])
+                }
+            } header: {
+                Text("Shows")
+            } footer: {
+                Text("Updated every 2 seconds while the widget is on screen. Graphs show the last 2 minutes.")
+            }
+            if current.showsNetwork {
+                Section {
+                    Toggle("Network speed in bits", isOn: Binding {
+                        current.showsBits
+                    } set: { inBits in
+                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.surface) { $0.showsBits = inBits }
+                    })
+                } footer: {
+                    Text("Mb/s, as internet plans and speed tests give speeds, rather than MB/s.")
+                }
+            }
         case ClockWidget.kind:
             Section {
                 Toggle("Show seconds", isOn: Binding {
@@ -194,6 +230,24 @@ struct WidgetInspector: View {
             }
         default:
             EmptyView()
+        }
+    }
+
+    /// What the widget shows on the lock screen. Widgets with something private to leave out offer a middle way.
+    private func privacySection(for widget: WidgetInstance, kind: WidgetKind) -> some View {
+        Section {
+            Picker("Shows", selection: privacyBinding(for: widget, default: kind.defaultPrivacy)) {
+                Text(kind.id == NowPlayingWidget.kind ? "Song and artwork" : "Everything").tag(PrivacyLevel.full)
+                if let summary = kind.redactedSummary {
+                    Text(summary).tag(PrivacyLevel.redacted)
+                }
+                Text("Nothing").tag(PrivacyLevel.hidden)
+            }
+            .pickerStyle(.radioGroup)
+        } header: {
+            Text("On the Lock Screen")
+        } footer: {
+            Text("Anyone at your Mac can see the lock screen, so you can show less there.")
         }
     }
 

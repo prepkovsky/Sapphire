@@ -35,8 +35,7 @@ struct SapphireApp: App {
                 .environment(services.lockScreen)
                 .environment(services.desktop)
                 .environment(services.editor)
-                .environment(services.nowPlaying)
-                .environment(services.battery)
+                .widgetServices(services.widgets)
         }
     }
 }

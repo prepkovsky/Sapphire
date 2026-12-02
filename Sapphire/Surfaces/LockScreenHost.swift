@@ -1,5 +1,4 @@
 import AppKit
-import NowPlayingKit
 import OSLog
 import SapphireCore
 import SapphireWidgets
@@ -26,8 +25,7 @@ final class LockScreenHost {
 
     @ObservationIgnored private let lockState: LockStateMonitor
     @ObservationIgnored private let layouts: LayoutModel
-    @ObservationIgnored private let nowPlaying: NowPlayingState
-    @ObservationIgnored private let battery: BatteryState
+    @ObservationIgnored private let widgets: WidgetServices
     @ObservationIgnored private var space: LockScreenSpace?
     @ObservationIgnored private var panels: [WidgetPanel] = []
     /// What each panel shows, and on which screen.
@@ -44,11 +42,10 @@ final class LockScreenHost {
     private static let windowLevel = NSWindow.Level(rawValue: Int(Int32.max - 2))
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "LockScreenHost")
 
-    init(lockState: LockStateMonitor, layouts: LayoutModel, nowPlaying: NowPlayingState, battery: BatteryState) {
+    init(lockState: LockStateMonitor, layouts: LayoutModel, widgets: WidgetServices) {
         self.lockState = lockState
         self.layouts = layouts
-        self.nowPlaying = nowPlaying
-        self.battery = battery
+        self.widgets = widgets
         lockState.addHandler { [weak self] _ in self?.refresh() }
         layouts.addHandler { [weak self] surface in
             if surface == .lockScreen { self?.layoutChanged() }
@@ -114,7 +111,8 @@ final class LockScreenHost {
             }
             return placed.widgets
                 .filter { widget in
-                    WidgetCatalog.kind(widget.kind).map { $0.privacy(for: widget, on: .lockScreen) != .hidden } ?? false
+                    // Only widgets allowed on the lock screen, in case a layout file says otherwise.
+                    WidgetCatalog.kind(widget.kind).map { $0.allows(.lockScreen) && $0.privacy(for: widget, on: .lockScreen) != .hidden } ?? false
                 }
                 .map { ($0, screen, screen.windowFrame(for: screenSpace.frame(of: $0))) }
         }
@@ -141,7 +139,7 @@ final class LockScreenHost {
                                             onDrag: { [weak self] in self?.dragChanged(id, on: screen) },
                                             onDrop: { [weak self] in self?.dropped(id, on: screen) }))
                 : AnyView(WidgetView(widget: widget, surface: .lockScreen, onHiddenChange: reference.widgetHidden))
-            let panel = WidgetPanel(frame: windowFrame, content: content.environment(nowPlaying).environment(battery))
+            let panel = WidgetPanel(frame: windowFrame, content: content.widgetServices(widgets))
             reference.panel = panel
             panel.hasShadow = WidgetView.castsWindowShadow(widget)
             present(panel, in: space)

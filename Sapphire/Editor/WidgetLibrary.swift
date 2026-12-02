@@ -2,8 +2,8 @@ import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// The editor's sidebar: the surfaces, and every widget there is. Clicking a widget selects it on the canvas to
-/// edit it; widgets are dragged onto the canvas, or added to the first free spot with their button.
+/// The editor's sidebar: the surfaces, and every widget there is, by category. Clicking a widget selects it on the
+/// canvas to edit it; widgets are dragged onto the canvas, or added to the first free spot with their button.
 struct WidgetLibrary: View {
     @Environment(LayoutModel.self) private var layouts
     @Bindable var editor: EditorModel
@@ -16,9 +16,11 @@ struct WidgetLibrary: View {
                 Label("Desktop", systemImage: "menubar.dock.rectangle")
                     .tag(Surface.desktop)
             }
-            Section("Widgets") {
-                ForEach(WidgetCatalog.all) { kind in
-                    row(kind)
+            ForEach(WidgetCategory.allCases, id: \.self) { category in
+                Section(category.displayName) {
+                    ForEach(WidgetCatalog.all.filter { $0.category == category }) { kind in
+                        row(kind)
+                    }
                 }
             }
         }
@@ -34,6 +36,7 @@ struct WidgetLibrary: View {
     private func row(_ kind: WidgetKind) -> some View {
         let placed = placed(kind)
         let isSelected = placed.contains { $0.id == editor.selection }
+        let isAllowed = kind.allows(editor.surface)
         return HStack(spacing: 10) {
             Image(systemName: kind.symbol)
                 .font(.system(size: 15))
@@ -55,8 +58,10 @@ struct WidgetLibrary: View {
                 Image(systemName: "plus.circle.fill")
             }
             .buttonStyle(.borderless)
-            .help("Add \(kind.displayName)")
+            .disabled(!isAllowed)
+            .help(isAllowed ? "Add \(kind.displayName)" : Self.notAllowed(kind, on: editor.surface))
         }
+        .opacity(isAllowed ? 1 : 0.5)
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture { select(kind) }
@@ -77,7 +82,8 @@ struct WidgetLibrary: View {
 
     /// Where it is if it's placed, or the sizes it comes in if not.
     private func subtitle(_ kind: WidgetKind, placed: [WidgetInstance]) -> String {
-        switch placed.count {
+        if !kind.allows(editor.surface) { return kind.allows(.desktop) ? "Desktop only" : "Lock screen only" }
+        return switch placed.count {
         case 0: kind.sizes.map(\.displayName).joined(separator: ", ")
         case 1: "\(placed[0].size.displayName) on the \(surfaceName)"
         default: "\(placed.count) on the \(surfaceName)"
@@ -88,8 +94,19 @@ struct WidgetLibrary: View {
         editor.surface == .lockScreen ? "lock screen" : "desktop"
     }
 
+    /// Why a widget can't go on a surface.
+    static func notAllowed(_ kind: WidgetKind, on surface: Surface) -> String {
+        surface == .lockScreen
+            ? "\(kind.displayName) only goes on the desktop, so nobody can use it without unlocking the Mac."
+            : "\(kind.displayName) only goes on the lock screen."
+    }
+
     /// Selects this kind's widget to edit it. With several, each click moves on to the next.
     private func select(_ kind: WidgetKind) {
+        guard kind.allows(editor.surface) else {
+            editor.notice = Self.notAllowed(kind, on: editor.surface)
+            return
+        }
         let placed = placed(kind)
         guard !placed.isEmpty else {
             editor.notice = "\(kind.displayName) isn't on the \(surfaceName) yet. Drag it in, or click + to add it."
@@ -97,6 +114,7 @@ struct WidgetLibrary: View {
         }
         let current = placed.firstIndex { $0.id == editor.selection }
         editor.selection = placed[current.map { ($0 + 1) % placed.count } ?? 0].id
+        editor.showsSurfaceSettings = false
         editor.notice = nil
     }
 

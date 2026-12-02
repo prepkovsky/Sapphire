@@ -1,5 +1,4 @@
 import AppKit
-import NowPlayingKit
 import OSLog
 import SapphireCore
 import SapphireWidgets
@@ -18,8 +17,7 @@ final class DesktopHost {
 
     @ObservationIgnored private let lockState: LockStateMonitor
     @ObservationIgnored private let layouts: LayoutModel
-    @ObservationIgnored private let nowPlaying: NowPlayingState
-    @ObservationIgnored private let battery: BatteryState
+    @ObservationIgnored private let widgets: WidgetServices
     /// What each window shows, and on which screen.
     @ObservationIgnored private var entries: [Entry] = []
     @ObservationIgnored private var isShowing = false
@@ -30,11 +28,10 @@ final class DesktopHost {
     private static let windowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "DesktopHost")
 
-    init(lockState: LockStateMonitor, layouts: LayoutModel, nowPlaying: NowPlayingState, battery: BatteryState) {
+    init(lockState: LockStateMonitor, layouts: LayoutModel, widgets: WidgetServices) {
         self.lockState = lockState
         self.layouts = layouts
-        self.nowPlaying = nowPlaying
-        self.battery = battery
+        self.widgets = widgets
         lockState.addHandler { [weak self] _ in self?.refresh() }
         layouts.addHandler { [weak self] surface in
             if surface == .desktop { self?.update(reason: "layout changed") }
@@ -68,8 +65,9 @@ final class DesktopHost {
         refresh()
     }
 
-    /// Brings the windows in line with the layout and the screens. A widget that only moved keeps its window, and
-    /// so does every widget that didn't change: rebuilding a window restarts what it shows.
+    /// Brings the windows in line with the layout and the screens. Every widget still there keeps its window, and
+    /// one that changed is redrawn in it: rebuilding a window would restart what it shows, and flash while typing a
+    /// note in the editor.
     private func update(reason: String) {
         guard isShowing else { return }
         var unused = entries
@@ -77,12 +75,13 @@ final class DesktopHost {
         for (widget, screen, windowFrame) in plan() {
             if let index = unused.firstIndex(where: { $0.widget.id == widget.id && $0.screen == screen }) {
                 let entry = unused.remove(at: index)
-                if entry.widget.withCenter(.zero) == widget.withCenter(.zero) {
-                    if entry.panel.frame != windowFrame { entry.panel.setFrame(windowFrame, display: true) }
-                    updated.append(Entry(panel: entry.panel, widget: widget, screen: screen))
-                    continue
+                if entry.panel.frame != windowFrame { entry.panel.setFrame(windowFrame, display: true) }
+                if entry.widget.withCenter(.zero) != widget.withCenter(.zero) {
+                    entry.panel.setContent(content(for: widget, in: entry.panel))
+                    entry.panel.hasShadow = WidgetView.castsWindowShadow(widget)
                 }
-                entry.panel.close()
+                updated.append(Entry(panel: entry.panel, widget: widget, screen: screen))
+                continue
             }
             updated.append(makeEntry(widget, on: screen, frame: windowFrame))
         }
@@ -104,13 +103,16 @@ final class DesktopHost {
         }
     }
 
-    private func makeEntry(_ widget: WidgetInstance, on screen: NSScreen, frame: CGRect) -> Entry {
+    private func content(for widget: WidgetInstance, in panel: WidgetPanel?) -> some View {
         let reference = PanelReference()
-        let content = WidgetView(widget: widget, surface: .desktop, onHiddenChange: reference.widgetHidden)
-            .environment(nowPlaying)
-            .environment(battery)
-        let panel = WidgetPanel(frame: frame, content: content)
         reference.panel = panel
+        return WidgetView(widget: widget, surface: .desktop, onHiddenChange: reference.widgetHidden)
+            .widgetServices(widgets)
+    }
+
+    private func makeEntry(_ widget: WidgetInstance, on screen: NSScreen, frame: CGRect) -> Entry {
+        let panel = WidgetPanel(frame: frame, content: EmptyView())
+        panel.setContent(content(for: widget, in: panel))
         panel.hasShadow = WidgetView.castsWindowShadow(widget)
         panel.level = Self.windowLevel
         // On every Space, and left in place by Mission Control and Show Desktop.

@@ -1,5 +1,4 @@
 import AppKit
-import NowPlayingKit
 import SapphireCore
 import SapphireWidgets
 import SwiftUI
@@ -13,16 +12,13 @@ final class LayoutEditorWindow {
     @ObservationIgnored private var window: NSWindow?
     @ObservationIgnored private var closeObserver: NSObjectProtocol?
     @ObservationIgnored private let layouts: LayoutModel
-    @ObservationIgnored private let nowPlaying: NowPlayingState
-    @ObservationIgnored private let battery: BatteryState
+    @ObservationIgnored private let widgets: WidgetServices
     @ObservationIgnored private let lockScreen: LockScreenHost
     @ObservationIgnored private let desktop: DesktopHost
 
-    init(layouts: LayoutModel, nowPlaying: NowPlayingState, battery: BatteryState, lockScreen: LockScreenHost,
-         desktop: DesktopHost) {
+    init(layouts: LayoutModel, widgets: WidgetServices, lockScreen: LockScreenHost, desktop: DesktopHost) {
         self.layouts = layouts
-        self.nowPlaying = nowPlaying
-        self.battery = battery
+        self.widgets = widgets
         self.lockScreen = lockScreen
         self.desktop = desktop
     }
@@ -44,8 +40,7 @@ final class LayoutEditorWindow {
         window.contentMinSize = NSSize(width: 960, height: 560)
         let hostingView = NSHostingView(rootView: EditorView()
             .environment(layouts)
-            .environment(nowPlaying)
-            .environment(battery)
+            .widgetServices(widgets)
             .environment(lockScreen)
             .environment(desktop))
         // Lets SwiftUI put the sidebar and inspector buttons in the window's toolbar.

@@ -40,6 +40,8 @@ public struct NowPlayingWidget: SapphireWidget {
     public static let symbol = "music.note"
     public static let sizes: [WidgetSize] = [.medium, .large, .small]
     public static let defaultOptions = Options()
+    public static let category = WidgetCategory.music
+    public static let redactedSummary: String? = "Just “Playing”"
 
     /// The ways the widget can be laid out. The names are stored in layout files, so they never change.
     enum Layout: String {
@@ -482,13 +484,10 @@ struct CurrentLyricView: View {
     let showsNextLine: Bool
     var alignment: HorizontalAlignment = .leading
 
-    /// Lines light up this much early, so they appear as they're sung rather than just after.
-    private static let lead: TimeInterval = 0.2
-
     var body: some View {
         if let lyrics {
-            TimelineView(.explicit(lineStarts(lyrics))) { context in
-                let index = lyrics.index(at: (snapshot.elapsed(at: context.date) ?? 0) + Self.lead)
+            TimelineView(.explicit(lyrics.lineStarts(for: snapshot))) { context in
+                let index = lyrics.currentIndex(for: snapshot, at: context.date)
                 VStack(alignment: alignment, spacing: 4) {
                     Text(text(of: index, in: lyrics))
                         .font(.system(size: fontSize, weight: .semibold))
@@ -508,19 +507,32 @@ struct CurrentLyricView: View {
         }
     }
 
+    private func text(of index: Int?, in lyrics: SyncedLyrics) -> String {
+        lyrics.displayText(of: index)
+    }
+}
+
+extension SyncedLyrics {
+    /// Lines light up this much early, so they appear as they're sung rather than just after.
+    static let lead: TimeInterval = 0.2
+
     /// Now, then the moment each upcoming line starts, while playing.
-    private func lineStarts(_ lyrics: SyncedLyrics) -> [Date] {
+    func lineStarts(for snapshot: NowPlayingSnapshot) -> [Date] {
         let now = Date.now
         guard snapshot.isPlaying, let elapsed = snapshot.elapsed(at: now) else { return [now] }
-        return [now] + lyrics.lines
+        return [now] + lines
             .filter { $0.time - Self.lead > elapsed }
             .map { now.addingTimeInterval(($0.time - Self.lead - elapsed) / snapshot.playbackRate) }
     }
 
+    func currentIndex(for snapshot: NowPlayingSnapshot, at date: Date) -> Int? {
+        index(at: (snapshot.elapsed(at: date) ?? 0) + Self.lead)
+    }
+
     /// A note before the first line and for instrumental parts, which have empty lines; nothing after the last.
-    private func text(of index: Int?, in lyrics: SyncedLyrics) -> String {
-        guard let index, lyrics.lines.indices.contains(index) else { return index == nil ? "♪" : "" }
-        let text = lyrics.lines[index].text
+    func displayText(of index: Int?) -> String {
+        guard let index, lines.indices.contains(index) else { return index == nil ? "♪" : "" }
+        let text = lines[index].text
         return text.isEmpty ? "♪" : text
     }
 }

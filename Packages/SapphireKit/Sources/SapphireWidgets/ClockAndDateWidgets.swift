@@ -16,6 +16,7 @@ public struct ClockWidget: SapphireWidget {
     public static let symbol = "clock"
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
+    public static let category = WidgetCategory.time
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         [WidgetVariant("digital", "Digital"), WidgetVariant("analog", "Analog")]
@@ -87,10 +88,18 @@ struct ClockView: View {
 struct AnalogDial: View {
     let date: Date
     let showsSeconds: Bool
+    /// Where the time is told, for world clocks.
+    var timeZone: TimeZone = .current
     @Environment(\.isWidgetMonochrome) private var isMonochrome
 
+    private var calendar: Calendar {
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
     var body: some View {
-        let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
         let seconds = Double(parts.second ?? 0)
         let minutes = Double(parts.minute ?? 0) + (showsSeconds ? seconds / 60 : 0)
         let hours = Double((parts.hour ?? 0) % 12) + minutes / 60
@@ -139,6 +148,7 @@ public struct DateWidget: SapphireWidget {
     public static let symbol = "calendar"
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
+    public static let category = WidgetCategory.time
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         size == .small

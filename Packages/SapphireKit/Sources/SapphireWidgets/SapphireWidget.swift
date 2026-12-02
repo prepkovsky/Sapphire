@@ -30,6 +30,21 @@ public struct WidgetVariant: Hashable, Identifiable, Sendable {
     }
 }
 
+/// Where a widget is listed in the editor's library.
+public enum WidgetCategory: String, CaseIterable, Sendable {
+    case music, time, glance, mac, personal
+
+    public var displayName: String {
+        switch self {
+        case .music: "Music"
+        case .time: "Time"
+        case .glance: "At a Glance"
+        case .mac: "Your Mac"
+        case .personal: "Personal"
+        }
+    }
+}
+
 /// Every widget, built in or added later, describes itself this way.
 public protocol SapphireWidget {
     /// The widget's own settings, stored with each placed widget. Keep it small: it's written into layout files.
@@ -46,6 +61,12 @@ public protocol SapphireWidget {
     static var defaultOptions: Options { get }
     /// What the widget reveals on the lock screen unless the user changes it.
     static var defaultPrivacy: PrivacyLevel { get }
+    /// What the widget shows on the lock screen at `.redacted`, for the editor. `nil` for widgets that can only
+    /// show everything or nothing.
+    static var redactedSummary: String? { get }
+    static var category: WidgetCategory { get }
+    /// Where the widget may go. Some only make sense, or are only safe, on the desktop.
+    static var surfaces: [Surface] { get }
 
     /// The layouts the widget offers at `size`, the default first. Widgets with a single layout leave this out.
     static func variants(for size: WidgetSize) -> [WidgetVariant]
@@ -55,6 +76,10 @@ public protocol SapphireWidget {
 
 extension SapphireWidget {
     public static var defaultPrivacy: PrivacyLevel { .full }
+
+    public static var redactedSummary: String? { nil }
+
+    public static var surfaces: [Surface] { Surface.allCases }
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] { [] }
 }
@@ -66,6 +91,9 @@ public struct WidgetKind: Identifiable, Sendable {
     public let symbol: String
     public let sizes: [WidgetSize]
     public let defaultPrivacy: PrivacyLevel
+    public let redactedSummary: String?
+    public let category: WidgetCategory
+    public let surfaces: [Surface]
     public let defaultOptions: JSONValue
     private let variantsBySize: [WidgetSize: [WidgetVariant]]
     private let render: @MainActor @Sendable (JSONValue, WidgetContext) -> AnyView
@@ -76,6 +104,9 @@ public struct WidgetKind: Identifiable, Sendable {
         symbol = Widget.symbol
         sizes = Widget.sizes
         defaultPrivacy = Widget.defaultPrivacy
+        redactedSummary = Widget.redactedSummary
+        category = Widget.category
+        surfaces = Widget.surfaces
         defaultOptions = (try? JSONValue(encoding: Widget.defaultOptions)) ?? .emptyObject
         variantsBySize = Dictionary(uniqueKeysWithValues: WidgetSize.allCases.map { ($0, Widget.variants(for: $0)) })
         render = { options, context in
@@ -86,6 +117,10 @@ public struct WidgetKind: Identifiable, Sendable {
     }
 
     public var defaultSize: WidgetSize { sizes.first ?? .small }
+
+    public func allows(_ surface: Surface) -> Bool {
+        surfaces.contains(surface)
+    }
 
     /// How much this widget reveals on a surface. Only the lock screen hides anything.
     public func privacy(for widget: WidgetInstance, on surface: Surface) -> PrivacyLevel {
@@ -113,9 +148,25 @@ public struct WidgetKind: Identifiable, Sendable {
 public enum WidgetCatalog {
     public static let all: [WidgetKind] = [
         WidgetKind(NowPlayingWidget.self),
+        WidgetKind(LyricsWidget.self),
         WidgetKind(ClockWidget.self),
         WidgetKind(DateWidget.self),
+        WidgetKind(WorldClocksWidget.self),
+        WidgetKind(CountdownWidget.self),
+        WidgetKind(YearProgressWidget.self),
+        WidgetKind(FocusTimerWidget.self),
+        WidgetKind(WeatherWidget.self),
+        WidgetKind(UpNextWidget.self),
+        WidgetKind(SunMoonWidget.self),
         WidgetKind(BatteryWidget.self),
+        WidgetKind(DeviceBatteriesWidget.self),
+        WidgetKind(SystemStatsWidget.self),
+        WidgetKind(TopAppsWidget.self),
+        WidgetKind(NoteWidget.self),
+        WidgetKind(QuoteWidget.self),
+        WidgetKind(PhotoFrameWidget.self),
+        WidgetKind(HabitsWidget.self),
+        WidgetKind(ShortcutsWidget.self),
     ]
 
     public static func kind(_ id: String) -> WidgetKind? {

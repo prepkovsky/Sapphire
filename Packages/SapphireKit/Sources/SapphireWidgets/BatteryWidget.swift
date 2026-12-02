@@ -104,6 +104,7 @@ public struct BatteryWidget: SapphireWidget {
     public static let symbol = "battery.75percent"
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
+    public static let category = WidgetCategory.mac
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         [WidgetVariant("ring", "Ring"), WidgetVariant("bar", "Bar")]

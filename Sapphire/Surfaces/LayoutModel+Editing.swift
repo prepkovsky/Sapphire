@@ -34,6 +34,7 @@ extension LayoutModel {
 
     private func add(_ kind: WidgetKind, on surface: Surface,
                      place: (SurfaceLayout, WidgetSize) -> RelativePoint?) -> WidgetInstance? {
+        guard kind.allows(surface) else { return nil }
         let space = space(on: surface)
         let sizes = [kind.defaultSize] + kind.sizes.dropFirst().sorted { $0.area < $1.area }
         var added: WidgetInstance?

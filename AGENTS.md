@@ -1,6 +1,6 @@
 # Sapphire
 
-A free, open-source macOS menu bar app that puts customizable widgets on the lock screen and the desktop. Now Playing comes first; clock, weather, calendar, battery, system stats and more follow.
+A free, open-source macOS menu bar app that puts customizable widgets on the lock screen and the desktop. Now Playing came first; the catalog now has 20 widgets in five categories (Music, Time, At a Glance, Your Mac, Personal).
 
 ## Stack
 
@@ -25,9 +25,9 @@ swift test --package-path Packages/SapphireKit
 
 ```
 Sapphire/                 App target
-├── App/                  Entry point, menu bar, AppServices (everything the app runs)
+├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment)
 ├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor
-├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides), inspector
+├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides), inspector and each widget's settings (WidgetOptionsSections)
 ├── Settings/             Settings window: lock screen and desktop previews and switches, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
@@ -51,7 +51,9 @@ docs/                     Developer docs; spike results in docs/spikes.md
 - **Never link or load `MediaRemoteAdapter.framework` in the app.** It's only embedded, for `/usr/bin/perl` to load: it runs setup code on load and exits its process if MediaRemote is unavailable.
 - **Never get in the way of unlocking.** Lock-screen windows never become key or take focus, never cover the password field, avatar or system clock, and never show alerts or dialogs while the screen is locked.
 - **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
-- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). Stop work when the display sleeps.
+- **Some widgets stay off the lock screen.** A widget lists the surfaces it allows (`SapphireWidget.surfaces`); Shortcuts is desktop only, since anyone at the Mac could run them. The editor, `LayoutModel` and `LockScreenHost` all check it.
+- **Permissions are asked for from the editor only.** Calendars (Up Next) is requested by a button in the inspector, never by a widget, which may be on the lock screen. Photos are copied into Sapphire's own folder when chosen, so the Photo Frame never reads the user's folders.
+- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when the display sleeps.
 
 ## Conventions
 

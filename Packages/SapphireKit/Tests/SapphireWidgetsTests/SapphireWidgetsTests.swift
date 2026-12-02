@@ -9,7 +9,9 @@ struct WidgetCatalogTests {
     @Test func kindsAreUniqueAndComplete() {
         let ids = WidgetCatalog.all.map(\.id)
         #expect(Set(ids).count == ids.count)
-        #expect(ids.sorted() == ["battery", "clock", "date", "nowPlaying"])
+        #expect(ids.sorted() == ["battery", "clock", "countdown", "date", "deviceBatteries", "focusTimer", "habits", "lyrics", "note",
+                                 "nowPlaying", "photos", "quote", "shortcuts", "sunMoon", "system", "topApps", "upNext", "weather",
+                                 "worldClocks", "yearProgress"])
         for kind in WidgetCatalog.all {
             #expect(!kind.sizes.isEmpty)
             #expect(kind.defaultSize == kind.sizes[0])
@@ -18,7 +20,8 @@ struct WidgetCatalogTests {
 
     @Test func findsKindsByID() {
         #expect(WidgetCatalog.kind("clock")?.displayName == "Clock")
-        #expect(WidgetCatalog.kind("weather") == nil)
+        #expect(WidgetCatalog.kind("weather")?.displayName == "Weather")
+        #expect(WidgetCatalog.kind("fromTheFuture") == nil)
     }
 
     @Test func storesDefaultOptions() {
