@@ -52,14 +52,21 @@ extension LayoutModel {
         return added
     }
 
-    /// Resizes in place if it fits there. Otherwise, with `movingIfNeeded`, moves the widget to the first place it fits.
+    /// Resizes from the top-left cell, which stays where it is. Returns `false` if the new size doesn't fit there.
     @discardableResult
-    func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, on surface: Surface, movingIfNeeded: Bool) -> Bool {
+    func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, on surface: Surface) -> Bool {
         if widget(id, on: surface)?.size == size { return true }
         let blocked = blockedCells(on: surface)
-        return update(surface) { layout in
-            movingIfNeeded ? layout.resizeOrMove(id, to: size, blocked: blocked) : layout.resize(id, to: size, blocked: blocked)
-        }
+        return update(surface) { $0.resize(id, to: size, blocked: blocked) }
+    }
+
+    /// Resizes with the top-left cell at `anchor`, or as near it as the new size fits. Returns `false` if it fits nowhere.
+    @discardableResult
+    func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, near anchor: GridPosition, on surface: Surface) -> Bool {
+        guard let widget = widget(id, on: surface) else { return false }
+        if widget.size == size, widget.position == anchor { return true }
+        let blocked = blockedCells(on: surface)
+        return update(surface) { $0.resize(id, to: size, near: anchor, blocked: blocked) }
     }
 
     @discardableResult

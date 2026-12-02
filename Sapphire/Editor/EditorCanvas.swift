@@ -121,7 +121,7 @@ struct EditorCanvas: View {
         let isHidden = surface == .lockScreen
             && WidgetCatalog.kind(widget.kind)?.privacy(for: widget, on: .lockScreen) == .hidden
         return ZStack(alignment: .bottomTrailing) {
-            WidgetView(widget: widget, surface: surface, usesGlass: false)
+            WidgetView(widget: widget, surface: surface, isPreview: true)
                 .frame(width: frame.width / grid.scale, height: frame.height / grid.scale)
                 .scaleEffect(grid.scale, anchor: .topLeading)
                 .frame(width: frame.width, height: frame.height, alignment: .topLeading)
@@ -184,7 +184,7 @@ struct EditorCanvas: View {
             }
             .onEnded { value in
                 let size = grid.size(resizing: widget, by: value.translation)
-                let resized = layouts.resizeWidget(widget.id, to: size, on: surface, movingIfNeeded: false)
+                let resized = layouts.resizeWidget(widget.id, to: size, on: surface)
                 editor.notice = resized ? nil : "A \(size.displayName.lowercased()) widget doesn't fit there."
                 drag = nil
             }
@@ -225,8 +225,7 @@ struct EditorCanvas: View {
             Picker("Size", selection: Binding {
                 layouts.widget(widget.id, on: surface)?.size ?? widget.size
             } set: { size in
-                let resized = layouts.resizeWidget(widget.id, to: size, on: surface, movingIfNeeded: true)
-                editor.notice = resized ? nil : "There's no room for a \(size.displayName.lowercased()) widget."
+                editor.setSize(size, of: widget.id, in: layouts)
             }) {
                 ForEach(kind.sizes, id: \.self) { size in
                     Text(size.displayName).tag(size)

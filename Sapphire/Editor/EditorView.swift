@@ -8,6 +8,25 @@ final class EditorModel {
     var surface: Surface = .lockScreen
     var selection: WidgetInstance.ID?
     var notice: String?
+
+    /// Where the last widget given a new size from a menu was before that, and where it went. While it stays there,
+    /// sizes keep being picked from its first place, so going back to the old size puts it back.
+    @ObservationIgnored private var sizeAnchor: (id: WidgetInstance.ID, anchor: GridPosition, placed: GridPosition)?
+
+    /// Gives a widget a new size, keeping it where it is: if the new size would cover a blocked cell or another
+    /// widget, it shifts as little as it can.
+    func setSize(_ size: WidgetSize, of id: WidgetInstance.ID, in layouts: LayoutModel) {
+        guard let widget = layouts.widget(id, on: surface), widget.size != size else { return }
+        let anchor = sizeAnchor.flatMap { $0.id == id && $0.placed == widget.position ? $0.anchor : nil } ?? widget.position
+        guard layouts.resizeWidget(id, to: size, near: anchor, on: surface),
+              let resized = layouts.widget(id, on: surface)
+        else {
+            notice = "There's no room for a \(size.displayName.lowercased()) widget."
+            return
+        }
+        sizeAnchor = (id, anchor, resized.position)
+        notice = nil
+    }
 }
 
 /// The editor: surfaces and the widget library on the left, the canvas in the middle, and the selected widget's

@@ -7,21 +7,29 @@ public struct NowPlayingWidget: SapphireWidget {
         /// Shows the line being sung on medium and large widgets. Off unless turned on: looking lyrics up sends each
         /// song's title, artist, album and length to LRCLIB.
         public var showsLyrics: Bool
+        /// Disappears while no app has a song or video loaded. A paused one keeps it, so it can be played again.
+        public var hidesWhenEmpty: Bool
 
-        public init(showsLyrics: Bool = false) {
+        public init(showsLyrics: Bool = false, hidesWhenEmpty: Bool = false) {
             self.showsLyrics = showsLyrics
+            self.hidesWhenEmpty = hidesWhenEmpty
         }
 
         private enum CodingKeys: String, CodingKey {
-            case showsLyrics
+            case showsLyrics, hidesWhenEmpty
         }
 
         /// Missing keys take their defaults, so options saved before a setting existed still load.
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             showsLyrics = try container.decodeIfPresent(Bool.self, forKey: .showsLyrics) ?? false
+            hidesWhenEmpty = try container.decodeIfPresent(Bool.self, forKey: .hidesWhenEmpty) ?? false
         }
     }
+
+    /// How long a widget that hides when nothing is loaded waits after the last song goes, so it doesn't blink out
+    /// in a gap between songs. When nothing was loaded as the widget appeared, it's hidden from the start.
+    public static let emptyDelay: TimeInterval = 3
 
     public static let kind = "nowPlaying"
     public static let displayName = "Now Playing"
@@ -70,6 +78,11 @@ struct NowPlayingView: View {
         }
         .onChange(of: showsLyrics) { _, shows in
             if shows { state.beginLyrics() } else { state.endLyrics() }
+        }
+        .background {
+            if options.hidesWhenEmpty {
+                HideReporter(hideAt: state.emptySince?.addingTimeInterval(NowPlayingWidget.emptyDelay))
+            }
         }
     }
 
@@ -202,6 +215,17 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Hides the widget from `hideAt` on, redrawing only at that moment rather than on a timer. `nil` keeps it shown.
+private struct HideReporter: View {
+    let hideAt: Date?
+
+    var body: some View {
+        TimelineView(.explicit(hideAt.map { [$0] } ?? [])) { context in
+            Color.clear.widgetHidden(hideAt.map { max(context.date, .now) >= $0 } ?? false)
+        }
     }
 }
 

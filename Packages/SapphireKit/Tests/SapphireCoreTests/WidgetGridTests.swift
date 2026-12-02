@@ -94,30 +94,65 @@ struct WidgetGridTests {
     }
 
     @Test func growsInPlaceWhenThereIsRoom() {
-        let clock = widget(.small, at: 0, 0)
+        let clock = widget(.small, at: 1, 1)
         var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock])
-        let grew = layout.resizeOrMove(clock.id, to: .large)
+        let grew = layout.resize(clock.id, to: .large, near: clock.position)
         #expect(grew)
-        #expect(layout.widgets.first?.position == GridPosition(column: 0, row: 0))
+        #expect(layout.widgets.first?.position == GridPosition(column: 1, row: 1))
         #expect(layout.widgets.first?.size == .large)
     }
 
-    @Test func movesToGrowWhenBoxedIn() {
+    @Test func shiftsTheLeastItCanToGrow() {
+        // The lock screen on a 14-inch MacBook: a medium widget just above the password field, which blocks the
+        // middle of the bottom row. Growing down won't fit, so it grows up instead of jumping to the far left.
+        let bottom: Set<GridPosition> = [GridPosition(column: 2, row: 3), GridPosition(column: 3, row: 3)]
+        let player = widget(.medium, at: 2, 2, kind: "nowPlaying")
+        var layout = WidgetGrid(columns: 6, rows: 4, widgets: [player])
+        let grew = layout.resize(player.id, to: .large, near: player.position, blocked: bottom)
+        #expect(grew)
+        #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 1))
+        // Picking the old size again from where it started puts it back.
+        let shrank = layout.resize(player.id, to: .medium, near: player.position, blocked: bottom)
+        #expect(shrank)
+        #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 2))
+    }
+
+    @Test func growsLeftAtTheRightEdge() {
+        let clock = widget(.small, at: 3, 1)
+        var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock])
+        let grew = layout.resize(clock.id, to: .medium, near: clock.position)
+        #expect(grew)
+        #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 1))
+    }
+
+    @Test func goesAroundOtherWidgetsToGrow() {
         let clock = widget(.small, at: 0, 0)
         var layout = WidgetGrid(columns: 4, rows: 3, widgets: [clock, widget(.small, at: 1, 0, kind: "date")])
-        let grew = layout.resizeOrMove(clock.id, to: .medium)
+        let grew = layout.resize(clock.id, to: .medium, near: clock.position)
         #expect(grew)
-        // Its own old cell counts as free when looking for room.
-        #expect(layout.widgets.first?.position == GridPosition(column: 2, row: 0))
+        // Its own old cell counts as free, and one row down is nearer than two columns across.
+        #expect(layout.widgets.first?.position == GridPosition(column: 0, row: 1))
         #expect(layout.widgets.first?.size == .medium)
     }
 
     @Test func staysAsItIsWhenNothingFits() {
         let clock = widget(.small, at: 0, 0)
         var layout = WidgetGrid(columns: 2, rows: 1, widgets: [clock, widget(.small, at: 1, 0, kind: "date")])
-        let grew = layout.resizeOrMove(clock.id, to: .medium)
+        let grew = layout.resize(clock.id, to: .medium, near: clock.position)
         #expect(!grew)
         #expect(layout.widgets.first?.size == .small)
+        #expect(layout.widgets.first?.position == GridPosition(column: 0, row: 0))
+    }
+
+    @Test func prefersADiagonalStepToTwoInARow() {
+        // From (2, 2) with it and its four neighbours taken, (1, 1) is nearer than (2, 0), though both are two
+        // steps away.
+        let blocked: Set<GridPosition> = [GridPosition(column: 2, row: 2), GridPosition(column: 2, row: 1),
+                                          GridPosition(column: 1, row: 2), GridPosition(column: 3, row: 2),
+                                          GridPosition(column: 2, row: 3)]
+        let layout = WidgetGrid(columns: 5, rows: 5)
+        #expect(layout.nearestFreePosition(to: GridPosition(column: 2, row: 2), for: .small, blocked: blocked)
+            == GridPosition(column: 1, row: 1))
     }
 
     @Test func findsRoomIgnoringAWidget() {

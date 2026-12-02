@@ -148,6 +148,45 @@ struct NowPlayingStateTests {
         state.shutDown()
     }
 
+    @Test func knowsWhenTheLastSongWent() async throws {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        // Nothing loaded before the adapter started: there's no telling for how long.
+        #expect(state.emptySince == .distantPast)
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 1))
+        await eventually { state.snapshot != nil }
+        #expect(state.emptySince == nil)
+        // Paused still counts as loaded.
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 0))
+        await eventually { state.snapshot?.isPlaying == false }
+        #expect(state.emptySince == nil)
+        let emptied = Date.now
+        source.emit(nil)
+        await eventually { state.snapshot == nil }
+        #expect(try #require(state.emptySince) >= emptied)
+        state.shutDown()
+    }
+
+    @Test func forgetsSongsFromAnEarlierRun() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 1))
+        await eventually { state.snapshot != nil }
+        state.endUse()
+        await eventually { source.running == 0 }
+        // The app was quit while no widget was showing, then one appeared again.
+        state.beginUse()
+        await eventually { source.running == 1 }
+        source.emit(nil)
+        await eventually { state.snapshot == nil }
+        #expect(state.emptySince == .distantPast)
+        state.shutDown()
+    }
+
     @Test func passesCommandsOn() async {
         let source = FakeSource()
         let state = NowPlayingState(source: source)

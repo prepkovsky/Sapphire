@@ -18,12 +18,22 @@ public final class NowPlayingState {
     /// Lyrics for the current track, looked up only while a widget shows them (see `beginLyrics()`).
     /// `nil` while looking, and when there are none.
     public private(set) var lyrics: SyncedLyrics?
+    /// When the last song or video went away, or `nil` while there is one, playing or paused. `.distantPast` when
+    /// there's been none since the adapter started, since there's no telling how long ago it went. For widgets that
+    /// hide when nothing is loaded.
+    public var emptySince: Date? {
+        snapshot == nil ? emptiedAt : nil
+    }
+    private var emptiedAt: Date = .distantPast
 
     @ObservationIgnored private let source: (any NowPlayingSource)?
     @ObservationIgnored private var users = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var smoother = SnapshotSmoother()
     @ObservationIgnored private var failedStarts = 0
+    /// Whether the adapter's last update had a song or video in it. Unlike `snapshot`, never left over from an
+    /// earlier run of the adapter.
+    @ObservationIgnored private var heardTrack = false
     @ObservationIgnored private let lyricsSource: (any LyricsSource)?
     @ObservationIgnored private var lyricsUsers = 0
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
@@ -105,6 +115,8 @@ public final class NowPlayingState {
 
     private func start() {
         guard let source, task == nil else { return }
+        heardTrack = false
+        emptiedAt = .distantPast
         task = Task { [weak self] in
             for await snapshot in source.updates {
                 self?.receive(snapshot)
@@ -122,6 +134,8 @@ public final class NowPlayingState {
         failedStarts = 0
         isAvailable = true
         let smoothed = smoother.receive(update)
+        if heardTrack, smoothed == nil { emptiedAt = .now }
+        heardTrack = smoothed != nil
         if smoothed?.artworkData != snapshot?.artworkData {
             artwork = smoothed?.artworkData.flatMap(NSImage.init(data:))
         }

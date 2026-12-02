@@ -76,19 +76,43 @@ public struct WidgetGrid: Hashable, Codable, Sendable {
         return true
     }
 
-    /// Resizes a widget where it is if it fits there, or moves it to the first place it fits. Returns `false`,
-    /// and changes nothing, if it fits nowhere.
+    /// Resizes a widget with its top-left cell at `anchor` if it fits there, or as close to it as it fits: growing
+    /// into a blocked cell, it shifts the least it can rather than jumping elsewhere. Returns `false`, and changes
+    /// nothing, if it fits nowhere.
     @discardableResult
-    public mutating func resizeOrMove(_ id: WidgetInstance.ID, to size: WidgetSize, blocked: Set<GridPosition> = []) -> Bool {
-        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return false }
-        if canPlace(size, at: widgets[index].position, blocked: blocked, ignoring: id) {
-            widgets[index].size = size
-            return true
-        }
-        guard let position = firstFreePosition(for: size, blocked: blocked, ignoring: id) else { return false }
+    public mutating func resize(
+        _ id: WidgetInstance.ID,
+        to size: WidgetSize,
+        near anchor: GridPosition,
+        blocked: Set<GridPosition> = []
+    ) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }),
+              let position = nearestFreePosition(to: anchor, for: size, blocked: blocked, ignoring: id)
+        else { return false }
         widgets[index].size = size
         widgets[index].position = position
         return true
+    }
+
+    /// The place `size` fits whose top-left cell is closest to `anchor`, in a straight line, so one step diagonally
+    /// beats two in a row. Ties go to the first in reading order.
+    public func nearestFreePosition(
+        to anchor: GridPosition,
+        for size: WidgetSize,
+        blocked: Set<GridPosition> = [],
+        ignoring id: WidgetInstance.ID? = nil
+    ) -> GridPosition? {
+        var nearest: (position: GridPosition, distance: Int)?
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let distance = (column - anchor.column) * (column - anchor.column) + (row - anchor.row) * (row - anchor.row)
+                let position = GridPosition(column: column, row: row)
+                if distance < nearest?.distance ?? .max, canPlace(size, at: position, blocked: blocked, ignoring: id) {
+                    nearest = (position, distance)
+                }
+            }
+        }
+        return nearest?.position
     }
 
     public mutating func setOptions(_ options: JSONValue, for id: WidgetInstance.ID) {

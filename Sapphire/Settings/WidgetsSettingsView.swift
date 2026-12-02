@@ -41,7 +41,7 @@ struct LayoutPreview: View {
                 LockScreenBackdrop()
                 ForEach(layout.normalized(blocked: blocked).widgets) { widget in
                     let frame = geometry.frame(of: widget)
-                    WidgetView(widget: widget, surface: surface, usesGlass: false)
+                    WidgetView(widget: widget, surface: surface, isPreview: true)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)
                 }

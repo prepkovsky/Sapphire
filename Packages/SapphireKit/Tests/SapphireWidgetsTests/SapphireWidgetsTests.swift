@@ -29,7 +29,10 @@ struct WidgetCatalogTests {
         #expect(try JSONValue.emptyObject.decode(NowPlayingWidget.Options.self) == .init(showsLyrics: false))
         #expect(try JSONValue.object(["showsLyrics": .bool(true), "fromTheFuture": .number(1)])
             .decode(NowPlayingWidget.Options.self) == .init(showsLyrics: true))
-        #expect(try JSONValue(encoding: NowPlayingWidget.Options(showsLyrics: true)) == .object(["showsLyrics": .bool(true)]))
+        #expect(try JSONValue(encoding: NowPlayingWidget.Options(showsLyrics: true, hidesWhenEmpty: true))
+            == .object(["showsLyrics": .bool(true), "hidesWhenEmpty": .bool(true)]))
+        #expect(try JSONValue.object(["hidesWhenEmpty": .bool(true)]).decode(NowPlayingWidget.Options.self)
+            == .init(showsLyrics: false, hidesWhenEmpty: true))
     }
 
     @Test func hidesOnlyOnTheLockScreen() throws {

@@ -11,17 +11,41 @@ public struct WidgetView: View {
 
     let widget: WidgetInstance
     let surface: Surface
-    let usesGlass: Bool
+    let isPreview: Bool
+    /// Set by the widget when it has nothing to show and was asked to disappear then.
+    @State private var hidesItself = false
+    @State private var appearedAt: Date?
 
-    /// `usesGlass: false` draws a plain translucent card instead of blurring what's behind the window, for previews
-    /// that are scaled down: the blur is an AppKit view, which doesn't scale with the SwiftUI around it.
-    public init(widget: WidgetInstance, surface: Surface, usesGlass: Bool = true) {
+    /// Previews, which are scaled down, draw a plain translucent card instead of blurring what's behind the window:
+    /// the blur is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has
+    /// hidden itself, rather than leave a gap, so it can still be arranged.
+    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false) {
         self.widget = widget
         self.surface = surface
-        self.usesGlass = usesGlass
+        self.isPreview = isPreview
     }
 
     public var body: some View {
+        card
+            .onAppear { appearedAt = .now }
+            .onPreferenceChange(WidgetHiddenKey.self) { hidden in
+                // Whether it starts out hidden is settled without a fade, so locking the screen with nothing
+                // playing doesn't flash the widget. The first update from a player can take a moment to arrive.
+                let isSettling = appearedAt.map { Date.now.timeIntervalSince($0) < 1 } ?? true
+                withAnimation(isSettling ? nil : .easeInOut(duration: 0.4)) { hidesItself = hidden }
+            }
+            .opacity(hidesItself ? (isPreview ? 0.4 : 0) : 1)
+            .overlay {
+                if hidesItself, isPreview {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.white)
+                }
+            }
+            .allowsHitTesting(!hidesItself)
+    }
+
+    private var card: some View {
         Group {
             if let kind = WidgetCatalog.kind(widget.kind) {
                 kind.makeView(options: widget.options,
@@ -36,7 +60,7 @@ public struct WidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            if usesGlass {
+            if !isPreview {
                 GlassBackground()
             } else {
                 Color.white.opacity(0.14)
@@ -49,6 +73,21 @@ public struct WidgetView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Whether a widget has hidden itself, for example Now Playing when nothing plays. Any part of it can say so.
+struct WidgetHiddenKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+extension View {
+    func widgetHidden(_ hidden: Bool) -> some View {
+        preference(key: WidgetHiddenKey.self, value: hidden)
     }
 }
 

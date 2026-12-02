@@ -50,8 +50,7 @@ struct WidgetInspector: View {
                     Picker("Size", selection: Binding {
                         layouts.widget(widget.id, on: editor.surface)?.size ?? widget.size
                     } set: { size in
-                        let resized = layouts.resizeWidget(widget.id, to: size, on: editor.surface, movingIfNeeded: true)
-                        editor.notice = resized ? nil : "There's no room for a \(size.displayName.lowercased()) widget."
+                        editor.setSize(size, of: widget.id, in: layouts)
                     }) {
                         ForEach(kind.sizes, id: \.self) { size in
                             Text(size.displayName).tag(size)
@@ -77,6 +76,15 @@ struct WidgetInspector: View {
     private func options(for widget: WidgetInstance) -> some View {
         switch widget.kind {
         case NowPlayingWidget.kind:
+            Section {
+                Toggle("Hide when nothing is playing", isOn: Binding {
+                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).hidesWhenEmpty } ?? false
+                } set: { hides in
+                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.hidesWhenEmpty = hides }
+                })
+            } footer: {
+                Text("Hides when no app has a song or video loaded, for example after quitting Spotify or closing the YouTube tab, and comes back when one plays. A paused song keeps it, so you can play it again.")
+            }
             Section {
                 Picker("Shows", selection: privacyBinding(for: widget, default: NowPlayingWidget.defaultPrivacy)) {
                     Text("Song and artwork").tag(PrivacyLevel.full)
