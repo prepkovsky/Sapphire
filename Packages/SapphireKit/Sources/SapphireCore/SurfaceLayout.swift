@@ -25,7 +25,8 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
     }
 
     /// The place for `size` nearest to `target`, if there's one within `maxDistance` points. Looks at every spot
-    /// 4 pt apart, which is fine enough to look free-form and quick enough for a drop.
+    /// 4 pt apart, which is quick enough for a drop, then at every point around the nearest of those, so a widget
+    /// dropped over another ends up flush against it.
     public func nearestFreeCenter(
         for size: WidgetSize,
         near target: RelativePoint,
@@ -39,16 +40,26 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
         let others = widgets.filter { $0.id != id }.map(space.frame(of:)) + space.blocked
         let step: CGFloat = 4
         var nearest: (corner: CGPoint, distance: CGFloat)?
+        func consider(_ x: CGFloat, _ y: CGFloat) {
+            let distance = hypot(x - wanted.minX, y - wanted.minY)
+            guard distance <= maxDistance, distance < nearest?.distance ?? .infinity else { return }
+            let frame = CGRect(origin: CGPoint(x: x, y: y), size: wanted.size)
+            if !others.contains(where: { $0.overlaps(frame) }) {
+                nearest = (frame.origin, distance)
+            }
+        }
         // Start from the wanted spot as it would sit on the screen, so a spot just off the edge stays in line.
         let clampedX = min(max(wanted.minX, range.x.lowerBound), range.x.upperBound)
         let clampedY = min(max(wanted.minY, range.y.lowerBound), range.y.upperBound)
         for x in Self.positions(in: range.x, through: clampedX, step: step) {
             for y in Self.positions(in: range.y, through: clampedY, step: step) {
-                let distance = hypot(x - wanted.minX, y - wanted.minY)
-                guard distance <= maxDistance, distance < nearest?.distance ?? .infinity else { continue }
-                let frame = CGRect(origin: CGPoint(x: x, y: y), size: wanted.size)
-                if !others.contains(where: { $0.overlaps(frame) }) {
-                    nearest = (frame.origin, distance)
+                consider(x, y)
+            }
+        }
+        if let coarse = nearest?.corner {
+            for x in stride(from: coarse.x - step + 1, to: coarse.x + step, by: 1) where range.x.contains(x) {
+                for y in stride(from: coarse.y - step + 1, to: coarse.y + step, by: 1) where range.y.contains(y) {
+                    consider(x, y)
                 }
             }
         }
@@ -91,6 +102,26 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
               canPlace(widgets[index].size, at: center, in: space, ignoring: id)
         else { return false }
         widgets[index].center = center
+        return true
+    }
+
+    /// Slides a widget by up to `offset` points, a point at a time, and stops where the next point would leave the
+    /// area or cover something: it comes to rest against a neighbour or an edge rather than not moving at all.
+    /// Returns `false`, and changes nothing, if it can't move that way.
+    @discardableResult
+    public mutating func nudge(_ id: WidgetInstance.ID, by offset: CGSize, in space: LayoutSpace) -> Bool {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return false }
+        let start = space.frame(of: widgets[index])
+        let steps = Int(max(abs(offset.width), abs(offset.height)).rounded(.up))
+        var reached: CGRect?
+        for step in stride(from: 1, through: steps, by: 1) {
+            let share = CGFloat(step) / CGFloat(steps)
+            let frame = start.offsetBy(dx: (offset.width * share).rounded(), dy: (offset.height * share).rounded())
+            guard canPlace(frame, in: space, ignoring: id) else { break }
+            reached = frame
+        }
+        guard let reached else { return false }
+        widgets[index].center = space.center(of: reached)
         return true
     }
 

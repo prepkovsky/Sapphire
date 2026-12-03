@@ -84,6 +84,17 @@ extension LayoutModel {
         }
     }
 
+    /// Moves a widget by up to `offset` points from where the main display shows it, stopping against whatever's in
+    /// the way. Returns `false` if it can't move that way at all.
+    @discardableResult
+    func nudgeWidget(_ id: WidgetInstance.ID, by offset: CGSize, on surface: Surface) -> Bool {
+        var layout = shown(on: surface)
+        guard layout.nudge(id, by: offset, in: space(on: surface)),
+              let center = layout.widgets.first(where: { $0.id == id })?.center
+        else { return false }
+        return moveWidget(id, to: center, on: surface)
+    }
+
     func removeWidget(_ id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
             layout.remove(id)

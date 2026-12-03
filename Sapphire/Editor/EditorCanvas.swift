@@ -4,10 +4,13 @@ import SapphireWidgets
 import SwiftUI
 
 /// The lock screen or the desktop at a larger scale, for arranging widgets by hand. Widgets are dragged anywhere,
-/// resized by their corner, or dropped in from the library. While dragging, they line up with guides, unless ⌘ is
-/// held, and stay off what they mustn't cover, which lights up: the clock and the login, or the menu bar and the Dock.
+/// resized by their corner, or dropped in from the library, and the selected one moves with the arrow keys. While
+/// dragging, they snap to guides, unless ⌘ is held, and stay off what they mustn't cover, which lights up: the clock
+/// and the login, or the menu bar and the Dock. A widget lands where it's shown when let go, or if it's over
+/// something, glides to the nearest place it fits.
 struct EditorCanvas: View {
     @Environment(LayoutModel.self) private var layouts
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var editor: EditorModel
 
     @State private var drag: Drag?
@@ -34,6 +37,9 @@ struct EditorCanvas: View {
 
     private var surface: Surface { editor.surface }
 
+    /// Drags are measured in the canvas, which stays put, rather than in the card being dragged, which moves.
+    private static let coordinateSpace = "EditorCanvas"
+
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { proxy in
@@ -51,8 +57,7 @@ struct EditorCanvas: View {
                 if let notice = editor.notice {
                     Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else {
-                    Text("Drag anywhere · Hold ⌘ to place without guides · Drag the corner to resize · Right-click for more · Delete removes the selected widget · Esc deselects it")
-                        .foregroundStyle(.secondary)
+                    Text(hint).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -75,6 +80,19 @@ struct EditorCanvas: View {
             deselect()
             return .handled
         }
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+            guard let selection = editor.selection, drag == nil,
+                  press.modifiers.isDisjoint(with: [.command, .control, .option])
+            else { return .ignored }
+            nudge(selection, with: press)
+            return .handled
+        }
+    }
+
+    private var hint: String {
+        editor.selection == nil
+            ? "Drag a widget anywhere, or in from the library · Hold ⌘ to place without guides · Right-click for more"
+            : "Arrow keys move it, ⇧ by 10 pt · Drag the corner to resize · Hold ⌘ to drag without guides · Delete removes it · Esc deselects it"
     }
 
     /// Back to the whole surface's settings.
@@ -100,14 +118,16 @@ struct EditorCanvas: View {
             if drag != nil || isDropTarget {
                 blockedZones(view)
             }
-            if let target = target(view) {
-                outline(target, view: view)
+            let target = target(view)
+            if let target {
+                guides(target, view: view)
             }
             ForEach(view.layout.widgets) { widget in
-                card(widget, view: view)
+                card(widget, view: view, moving: drag?.id == widget.id && drag?.kind == .move ? target : nil)
             }
         }
         .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
+        .coordinateSpace(.named(Self.coordinateSpace))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .dropDestination(for: String.self) { kinds, location in
             drop(kinds, at: location, scale: scale)
@@ -128,16 +148,16 @@ struct EditorCanvas: View {
         }
     }
 
-    /// Where the widget will land, and the guides it lines up with.
-    private func outline(_ target: Target, view: CanvasSpace) -> some View {
+    /// The guides a moved widget lines up with, or the size a resized one will take.
+    private func guides(_ target: Target, view: CanvasSpace) -> some View {
         let frame = view.scaled(target.frame)
         let canvas = view.scaled(view.space.bounds)
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
-                .fill(target.fits ? Color.white.opacity(0.15) : Color.red.opacity(0.3))
-                .strokeBorder(target.fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: frame.minX, y: frame.minY)
+            if drag?.kind == .resize {
+                Self.outline(fits: target.fits, scale: view.scale)
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+            }
             ForEach(target.guides.verticalGuides, id: \.self) { x in
                 Rectangle().fill(Color.yellow).frame(width: 1, height: canvas.height).offset(x: x * view.scale)
             }
@@ -148,26 +168,22 @@ struct EditorCanvas: View {
         .allowsHitTesting(false)
     }
 
-    private func card(_ widget: WidgetInstance, view: CanvasSpace) -> some View {
+    /// Dashed, white where a widget fits and red where it doesn't.
+    private static func outline(fits: Bool, scale: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: WidgetView.cornerRadius * scale, style: .continuous)
+            .fill(fits ? Color.white.opacity(0.15) : Color.red.opacity(0.3))
+            .strokeBorder(fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+    }
+
+    /// `moving` is where the widget would land while it's being dragged: it's drawn there, snapped to the guides,
+    /// so it doesn't move when let go.
+    private func card(_ widget: WidgetInstance, view: CanvasSpace, moving: Target?) -> some View {
         let frame = view.scaled(view.space.frame(of: widget))
+        let place = moving.map { view.scaled($0.frame).origin } ?? frame.origin
         let isSelected = editor.selection == widget.id
-        let moving = drag.flatMap { $0.id == widget.id && $0.kind == .move ? $0.translation : nil }
-        let isHidden = surface == .lockScreen
-            && WidgetCatalog.kind(widget.kind)?.privacy(for: widget, on: .lockScreen) == .hidden
         return ZStack(alignment: .bottomTrailing) {
-            WidgetView(widget: widget, surface: surface, isPreview: true)
-                .frame(width: frame.width / view.scale, height: frame.height / view.scale)
-                .scaleEffect(view.scale, anchor: .topLeading)
-                .frame(width: frame.width, height: frame.height, alignment: .topLeading)
-                .opacity(isHidden ? 0.4 : 1)
-                .overlay {
-                    if isHidden {
-                        Image(systemName: "eye.slash.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .help("Hidden on the lock screen")
-                    }
-                }
+            CanvasWidget(widget: widget, surface: surface, size: frame.size, scale: view.scale)
+                .equatable()
                 .allowsHitTesting(false)
             // Catches clicks and drags over the whole card; the widget's own buttons stay inert here.
             Color.clear
@@ -187,44 +203,70 @@ struct EditorCanvas: View {
         }
         .frame(width: frame.width, height: frame.height)
         .overlay {
-            RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
-                .strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
-                .allowsHitTesting(false)
+            ZStack {
+                RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
+                if let moving, !moving.fits {
+                    Self.outline(fits: false, scale: view.scale)
+                }
+            }
+            .allowsHitTesting(false)
         }
         .opacity(moving == nil ? 1 : 0.85)
-        .offset(x: frame.minX + (moving?.width ?? 0), y: frame.minY + (moving?.height ?? 0))
-        .zIndex(drag?.id == widget.id ? 1 : 0)
+        .offset(x: place.x, y: place.y)
+        // Dragging selects, so the widget being dragged, or gliding into place, stays above the others.
+        .zIndex(isSelected ? 1 : 0)
     }
 
     // MARK: Gestures and drops
 
     private static var snaps: Bool { !NSEvent.modifierFlags.contains(.command) }
 
+    /// How a widget let go of over something glides to the nearest place it fits, or back if there's none.
+    private var landing: Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.25)
+    }
+
     private func moveGesture(_ widget: WidgetInstance, view: CanvasSpace) -> some Gesture {
-        DragGesture(minimumDistance: 3)
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.coordinateSpace))
             .onChanged { value in
                 if editor.selection != widget.id { select(widget.id) }
                 drag = Drag(id: widget.id, kind: .move, translation: value.translation, snaps: Self.snaps)
             }
             .onEnded { value in
-                let final = Drag(id: widget.id, kind: .move, translation: value.translation, snaps: Self.snaps)
-                if let target = target(of: final, view: view) {
-                    // A drop slightly over something lands at the nearest place it fits.
-                    let moved = layouts.moveWidget(widget.id, to: view.space.center(of: target.frame), on: surface,
-                                                   reach: LayoutModel.dropReach)
-                    editor.notice = moved ? nil : "There's no room there."
+                let final = shownDrag(of: widget.id)
+                    ?? Drag(id: widget.id, kind: .move, translation: value.translation, snaps: Self.snaps)
+                withAnimation(landing) {
+                    if let target = target(of: final, view: view) {
+                        // A drop slightly over something lands at the nearest place it fits.
+                        let moved = layouts.moveWidget(widget.id, to: view.space.center(of: target.frame), on: surface,
+                                                       reach: LayoutModel.dropReach)
+                        editor.notice = moved ? nil : "There's no room there."
+                    }
+                    drag = nil
                 }
-                drag = nil
             }
     }
 
+    /// The arrow keys move the selected widget a point, or 10 with ⇧, stopping against whatever's in the way.
+    private func nudge(_ id: WidgetInstance.ID, with press: KeyPress) {
+        let step: CGFloat = press.modifiers.contains(.shift) ? 10 : 1
+        let offset = switch press.key {
+        case .upArrow: CGSize(width: 0, height: -step)
+        case .downArrow: CGSize(width: 0, height: step)
+        case .leftArrow: CGSize(width: -step, height: 0)
+        default: CGSize(width: step, height: 0)
+        }
+        if layouts.nudgeWidget(id, by: offset, on: surface) { editor.notice = nil }
+    }
+
     private func resizeGesture(_ widget: WidgetInstance, view: CanvasSpace) -> some Gesture {
-        DragGesture(minimumDistance: 1)
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpace))
             .onChanged { value in
                 drag = Drag(id: widget.id, kind: .resize, translation: value.translation, snaps: false)
             }
             .onEnded { value in
-                let size = view.size(resizing: widget, by: value.translation)
+                let size = view.size(resizing: widget, by: shownDrag(of: widget.id)?.translation ?? value.translation)
                 let resized = layouts.resizeWidget(widget.id, to: size, on: surface)
                 editor.notice = resized ? nil : "A \(size.displayName.lowercased()) widget doesn't fit there."
                 drag = nil
@@ -247,6 +289,12 @@ struct EditorCanvas: View {
         return false
     }
 
+    /// The drag as it was last drawn. Ending there rather than where the pointer was let go keeps a widget where
+    /// it was shown: lifting a finger off a trackpad can move the pointer a little.
+    private func shownDrag(of id: WidgetInstance.ID) -> Drag? {
+        drag.flatMap { $0.id == id ? $0 : nil }
+    }
+
     private func target(_ view: CanvasSpace) -> Target? {
         drag.flatMap { target(of: $0, view: view) }
     }
@@ -257,7 +305,9 @@ struct EditorCanvas: View {
         let start = view.space.frame(of: widget)
         switch drag.kind {
         case .move:
-            let moved = start.offsetBy(dx: drag.translation.width / view.scale, dy: drag.translation.height / view.scale)
+            // Whole points, where a widget's stored place lands too.
+            let moved = start.offsetBy(dx: (drag.translation.width / view.scale).rounded(),
+                                       dy: (drag.translation.height / view.scale).rounded())
             let (snapped, fits) = view.layout.dragTarget(for: widget.id, at: moved, in: view.space, snapping: drag.snaps)
             return Target(frame: snapped.frame, fits: fits, guides: snapped)
         case .resize:
@@ -303,6 +353,39 @@ struct EditorCanvas: View {
         editor.showsSurfaceSettings = false
         editor.notice = nil
         isFocused = true
+    }
+}
+
+/// A widget drawn at the canvas's scale. Compared without its place, so dragging it, or another widget, only moves
+/// it rather than drawing what it shows again on every step.
+private struct CanvasWidget: View, Equatable {
+    let widget: WidgetInstance
+    let surface: Surface
+    /// In canvas points.
+    let size: CGSize
+    let scale: CGFloat
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.widget.withCenter(.zero) == rhs.widget.withCenter(.zero)
+            && lhs.surface == rhs.surface && lhs.size == rhs.size && lhs.scale == rhs.scale
+    }
+
+    var body: some View {
+        let isHidden = surface == .lockScreen
+            && WidgetCatalog.kind(widget.kind)?.privacy(for: widget, on: .lockScreen) == .hidden
+        WidgetView(widget: widget, surface: surface, isPreview: true)
+            .frame(width: size.width / scale, height: size.height / scale)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .opacity(isHidden ? 0.4 : 1)
+            .overlay {
+                if isHidden {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                        .help("Hidden on the lock screen")
+                }
+            }
     }
 }
 

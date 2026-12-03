@@ -25,11 +25,18 @@ struct WidgetLibrary: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            Text("Click a widget to edit it. Drag one onto the \(surfaceName), or click + to add it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(12)
+        // A bar of its own, so the list scrolls under it rather than showing through the text.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                Text("Click a widget to edit it. Drag one onto the \(surfaceName), or click + to add it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+            }
+            .background(.bar)
         }
     }
 

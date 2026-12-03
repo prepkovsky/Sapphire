@@ -58,12 +58,46 @@ struct SurfaceLayoutTests {
         #expect(space.frame(of: layout.widgets[0]).origin == CGPoint(x: 137, y: 311))
     }
 
+    @Test func nudgesByWholePoints() {
+        let clock = widget(.small, at: 100, 100)
+        var layout = SurfaceLayout(widgets: [clock])
+        let right = layout.nudge(clock.id, by: CGSize(width: 1, height: 0), in: space)
+        let up = layout.nudge(clock.id, by: CGSize(width: 0, height: -10), in: space)
+        let missing = layout.nudge(UUID(), by: CGSize(width: 1, height: 0), in: space)
+        #expect(right && up && !missing)
+        #expect(space.frame(of: layout.widgets[0]).origin == CGPoint(x: 101, y: 90))
+    }
+
+    @Test func nudgesUpToANeighbourOrTheEdgeAndNoFurther() {
+        let clock = widget(.small, at: 100, 100)
+        // 4 pt to the left of the date.
+        var layout = SurfaceLayout(widgets: [clock, widget(.small, at: 280, 100, kind: "date")])
+        let toNeighbour = layout.nudge(clock.id, by: CGSize(width: 10, height: 0), in: space)
+        #expect(toNeighbour)
+        #expect(space.frame(of: layout.widgets[0]).origin == CGPoint(x: 104, y: 100))
+        let further = layout.nudge(clock.id, by: CGSize(width: 1, height: 0), in: space)
+        #expect(!further)
+        #expect(space.frame(of: layout.widgets[0]).origin == CGPoint(x: 104, y: 100))
+
+        // The screen's margin stops it the same way.
+        let edge = widget(.small, at: 12, 300)
+        var alone = SurfaceLayout(widgets: [edge])
+        let toEdge = alone.nudge(edge.id, by: CGSize(width: -10, height: 0), in: space)
+        let past = alone.nudge(edge.id, by: CGSize(width: -1, height: 0), in: space)
+        #expect(toEdge && !past)
+        #expect(space.frame(of: alone.widgets[0]).minX == LayoutSpace.margin)
+    }
+
     @Test func findsTheNearestFreeSpot() throws {
         let layout = SurfaceLayout(widgets: [widget(.small, at: 400, 100)])
         // Dropped half over the other widget: it ends up right beside it.
         let wanted = space.center(of: CGRect(x: 500, y: 100, width: 176, height: 176))
         let center = try #require(layout.nearestFreeCenter(for: .small, near: wanted, in: space))
         #expect(space.frame(of: .small, at: center).origin == CGPoint(x: 576, y: 100))
+        // Off the 4 pt steps from where it was dropped, it still ends up flush, not a few points away.
+        let between = space.center(of: CGRect(x: 502, y: 100, width: 176, height: 176))
+        let flush = try #require(layout.nearestFreeCenter(for: .small, near: between, in: space))
+        #expect(space.frame(of: .small, at: flush).origin == CGPoint(x: 576, y: 100))
         #expect(layout.nearestFreeCenter(for: .small, near: wanted, in: space, within: 40) == nil)
     }
 
@@ -82,8 +116,8 @@ struct SurfaceLayoutTests {
         #expect(!grew, "Growing down would cover the blocked area")
         let shifted = layout.resize(player.id, to: .large, corner: CGPoint(x: 316, y: 200), in: blocked)
         #expect(shifted)
-        // It moved up just enough to clear the blocked area, and kept its left edge.
-        #expect(blocked.frame(of: layout.widgets[0]) == CGRect(x: 316, y: 80, width: 368, height: 368))
+        // It moved up just enough to clear the blocked area, flush against it, and kept its left edge.
+        #expect(blocked.frame(of: layout.widgets[0]) == CGRect(x: 316, y: 82, width: 368, height: 368))
         let shrank = layout.resize(player.id, to: .medium, corner: CGPoint(x: 316, y: 200), in: blocked)
         #expect(shrank)
         #expect(blocked.frame(of: layout.widgets[0]).origin == CGPoint(x: 316, y: 200))

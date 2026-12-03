@@ -29,7 +29,7 @@ CI (`.github/workflows/build.yml`) runs the tests and builds Debug and Release o
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment), LaunchAtLogin
 ├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor
-├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides), inspector and each widget's settings (WidgetOptionsSections)
+├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides; the arrow keys nudge the selected widget), inspector and each widget's settings (WidgetOptionsSections)
 ├── Settings/             Settings window: General (open at login), lock screen and desktop previews and switches, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
