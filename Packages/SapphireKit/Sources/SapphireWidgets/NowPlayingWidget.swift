@@ -148,6 +148,9 @@ struct NowPlayingView: View {
     /// The artwork, unless the lock screen hides what's playing.
     private var visibleArtwork: NSImage? { isRedacted ? nil : state.artwork }
 
+    /// The playing app's icon, in place of artwork it didn't send. Hidden with the rest, as it tells which app it is.
+    private var visibleAppIcon: NSImage? { isRedacted ? nil : state.appIcon }
+
     /// Only where the layout has room, and never when the lock screen hides what's playing.
     private var showsLyrics: Bool {
         options.showsLyrics && !isRedacted && NowPlayingWidget.hasRoomForLyrics(size: context.size, variant: context.variant)
@@ -336,12 +339,14 @@ struct NowPlayingView: View {
     /// on the widget's own background.
     @ViewBuilder
     private func onGlow(_ content: some View) -> some View {
-        if let image = visibleArtwork {
+        if let image = visibleArtwork ?? visibleAppIcon {
             content
                 .background {
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
+                        // An icon's own margin would darken the edges.
+                        .scaleEffect(visibleArtwork == nil ? AppIconArtwork.bleed : 1)
                         .blur(radius: 50, opaque: true)
                         .saturation(1.4)
                         .overlay(Color.black.opacity(0.3))
@@ -376,6 +381,8 @@ struct NowPlayingView: View {
             .overlay {
                 if let image = visibleArtwork {
                     Image(nsImage: image).resizable().scaledToFill()
+                } else if let icon = visibleAppIcon {
+                    AppIconArtwork(icon: icon, fillsWidget: true)
                 } else {
                     ZStack {
                         LinearGradient(colors: [Color(white: 0.3), Color(white: 0.12)], startPoint: .top, endPoint: .bottom)
@@ -398,6 +405,8 @@ struct NowPlayingView: View {
         Group {
             if let image = visibleArtwork {
                 Image(nsImage: image).resizable().scaledToFill()
+            } else if let icon = visibleAppIcon {
+                AppIconArtwork(icon: icon, fillsWidget: false)
             } else {
                 ZStack {
                     Color.primary.opacity(0.12)
@@ -465,6 +474,43 @@ struct NowPlayingView: View {
 }
 
 /// Hides the widget from `hideAt` on, redrawing only at that moment rather than on a timer. `nil` keeps it shown.
+/// The playing app's icon where its artwork would be, for players that don't send any.
+struct AppIconArtwork: View {
+    let icon: NSImage
+    /// Over a wash of the icon's own colours, for artwork that fills the widget, rather than on a plain tile.
+    let fillsWidget: Bool
+
+    /// How far a blurred icon is scaled up, so its transparent margin doesn't show at the edges.
+    static let bleed: CGFloat = 1.6
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                if fillsWidget {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .scaledToFill()
+                        .scaleEffect(Self.bleed)
+                        .blur(radius: 40, opaque: true)
+                        .saturation(1.3)
+                        .overlay(Color.black.opacity(0.3))
+                } else {
+                    Color.primary.opacity(0.12)
+                }
+                // App icons have a margin of their own, so the tile needs little more.
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: side * (fillsWidget ? 0.42 : 0.86), height: side * (fillsWidget ? 0.42 : 0.86))
+                    .shadow(color: .black.opacity(fillsWidget ? 0.3 : 0), radius: 10, y: 4)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct HideReporter: View {
     let hideAt: Date?
 

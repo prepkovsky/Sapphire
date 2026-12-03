@@ -108,6 +108,25 @@ struct NowPlayingStateTests {
         Issue.record("Timed out waiting for a condition")
     }
 
+    @Test func knowsThePlayingAppsIcon() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        // Safari is on every Mac.
+        source.emit(NowPlayingSnapshot(title: "Video", playbackRate: 1, sourceBundleID: "com.apple.Safari"))
+        await eventually { state.appIcon != nil }
+        source.emit(NowPlayingSnapshot(title: "Video", playbackRate: 1, sourceBundleID: "com.example.notInstalled"))
+        await eventually { state.snapshot?.sourceBundleID == "com.example.notInstalled" }
+        #expect(state.appIcon == nil)
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 1, sourceBundleID: "com.apple.Safari"))
+        await eventually { state.appIcon != nil }
+        source.emit(nil)
+        await eventually { state.snapshot == nil }
+        #expect(state.appIcon == nil)
+        state.shutDown()
+    }
+
     @Test func runsOneStreamWhileAnyWidgetUsesIt() async {
         let source = FakeSource()
         let state = NowPlayingState(source: source)

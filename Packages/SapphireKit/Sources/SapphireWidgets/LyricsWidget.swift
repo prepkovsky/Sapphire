@@ -152,12 +152,13 @@ struct LyricsView: View {
     /// The artwork blurred behind the lines, like a full-screen player.
     private func cover(_ snapshot: NowPlayingSnapshot) -> some View {
         ZStack {
-            if let artwork = state.artwork {
+            if let artwork = state.artwork ?? state.appIcon {
                 Image(nsImage: artwork)
                     .resizable()
                     .scaledToFill()
                     .blur(radius: 30)
-                    .scaleEffect(1.3)
+                    // An app's icon, for players that send no artwork, has a margin that would darken the edges.
+                    .scaleEffect(state.artwork == nil ? AppIconArtwork.bleed : 1.3)
                     .overlay(Color.black.opacity(0.35))
             } else {
                 LinearGradient(colors: [Color(white: 0.3), Color(white: 0.1)], startPoint: .top, endPoint: .bottom)
@@ -167,6 +168,8 @@ struct LyricsView: View {
                     Group {
                         if let artwork = state.artwork {
                             Image(nsImage: artwork).resizable().scaledToFill()
+                        } else if let icon = state.appIcon {
+                            AppIconArtwork(icon: icon, fillsWidget: false)
                         } else {
                             Color.white.opacity(0.15)
                         }

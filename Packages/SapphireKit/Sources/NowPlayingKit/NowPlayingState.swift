@@ -12,6 +12,8 @@ public final class NowPlayingState {
     public private(set) var snapshot: NowPlayingSnapshot?
     /// The artwork, decoded once for every widget.
     public private(set) var artwork: NSImage?
+    /// The playing app's icon, for widgets to show when it sends no artwork, as YouTube in Zen often doesn't.
+    public private(set) var appIcon: NSImage?
     /// `false` when the adapter is missing from the app, or keeps stopping, for example because a macOS update
     /// blocked it.
     public private(set) var isAvailable: Bool
@@ -34,6 +36,8 @@ public final class NowPlayingState {
     /// Whether the adapter's last update had a song or video in it. Unlike `snapshot`, never left over from an
     /// earlier run of the adapter.
     @ObservationIgnored private var heardTrack = false
+    /// The app `appIcon` belongs to, so it's only looked up when the app changes.
+    @ObservationIgnored private var iconApp: String?
     @ObservationIgnored private let lyricsSource: (any LyricsSource)?
     @ObservationIgnored private var lyricsUsers = 0
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
@@ -138,6 +142,11 @@ public final class NowPlayingState {
         heardTrack = smoothed != nil
         if smoothed?.artworkData != snapshot?.artworkData {
             artwork = smoothed?.artworkData.flatMap(NSImage.init(data:))
+        }
+        if smoothed?.sourceBundleID != iconApp {
+            iconApp = smoothed?.sourceBundleID
+            appIcon = iconApp.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+                .map { NSWorkspace.shared.icon(forFile: $0.path) }
         }
         if smoothed != snapshot {
             snapshot = smoothed
