@@ -1,0 +1,44 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch makes the running check pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      # The image defaults to an older Xcode; this is the one Sapphire is built with.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Test SapphireKit
+        run: swift test --package-path Packages/SapphireKit -Xswiftc -warnings-as-errors
+
+      # Both configurations, since debug-only tools are compiled out of Release. Ad-hoc signed, as on a
+      # developer's Mac; Developer ID signing and notarization come with the release pipeline.
+      - name: Build (Debug)
+        run: >
+          xcodebuild -project Sapphire.xcodeproj -scheme Sapphire -configuration Debug
+          -destination 'platform=macOS' SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
+
+      - name: Build (Release)
+        run: >
+          xcodebuild -project Sapphire.xcodeproj -scheme Sapphire -configuration Release
+          -destination 'platform=macOS' SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build

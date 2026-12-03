@@ -21,14 +21,16 @@ Run the unit tests (Swift Testing):
 swift test --package-path Packages/SapphireKit
 ```
 
+CI (`.github/workflows/build.yml`) runs the tests and builds Debug and Release on every push to `main` and every pull request, on GitHub's `xcode-27` runner with Xcode 27.2. Warnings fail it, as errors. When the project moves to a newer Xcode, update `DEVELOPER_DIR` there too.
+
 ## Project layout
 
 ```
 Sapphire/                 App target
-├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment)
+├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment), LaunchAtLogin
 ├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor
 ├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides), inspector and each widget's settings (WidgetOptionsSections)
-├── Settings/             Settings window: lock screen and desktop previews and switches, About
+├── Settings/             Settings window: General (open at login), lock screen and desktop previews and switches, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module

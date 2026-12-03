@@ -13,6 +13,7 @@ final class AppServices {
     let lockScreen: LockScreenHost
     let desktop: DesktopHost
     let editor: LayoutEditorWindow
+    let launchAtLogin = LaunchAtLogin()
 
     private let adapter: MediaRemoteAdapterSource?
     private var terminationObserver: NSObjectProtocol?

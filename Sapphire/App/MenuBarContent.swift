@@ -4,6 +4,7 @@ struct MenuBarContent: View {
     @Bindable var lockScreen: LockScreenHost
     @Bindable var desktop: DesktopHost
     let editor: LayoutEditorWindow
+    @Bindable var launchAtLogin: LaunchAtLogin
     #if DEBUG
     let lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
@@ -29,6 +30,15 @@ struct MenuBarContent: View {
 
         Divider()
 
+        Toggle("Open at Login", isOn: $launchAtLogin.isEnabled)
+        if launchAtLogin.needsApproval {
+            Button("Allow in Login Items…") {
+                launchAtLogin.openLoginItemsSettings()
+            }
+        }
+        if let problem = launchAtLogin.problem {
+            Text(problem)
+        }
         Button("Settings…") {
             openSettings()
             // A menu bar app isn't active by default, so the window would open behind other apps.

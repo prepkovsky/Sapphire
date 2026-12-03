@@ -23,9 +23,11 @@ struct SapphireApp: App {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
             MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor,
+                           launchAtLogin: services.launchAtLogin,
                            lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
             #else
-            MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor)
+            MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor,
+                           launchAtLogin: services.launchAtLogin)
             #endif
         }
 
@@ -35,6 +37,7 @@ struct SapphireApp: App {
                 .environment(services.lockScreen)
                 .environment(services.desktop)
                 .environment(services.editor)
+                .environment(services.launchAtLogin)
                 .widgetServices(services.widgets)
         }
     }

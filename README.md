@@ -31,6 +31,8 @@ xcodebuild -project Sapphire.xcodeproj -scheme Sapphire -configuration Debug bui
 swift test --package-path Packages/SapphireKit
 ```
 
+GitHub Actions runs the same tests and builds on every push and pull request.
+
 ## Project layout
 
 ```

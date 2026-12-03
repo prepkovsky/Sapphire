@@ -3,11 +3,41 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
+            GeneralSettingsView()
+                .tabItem { Label("General", systemImage: "gearshape") }
             WidgetsSettingsView()
                 .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
             AboutSettingsView()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
+    }
+}
+
+struct GeneralSettingsView: View {
+    @Environment(LaunchAtLogin.self) private var launchAtLogin
+
+    var body: some View {
+        @Bindable var launchAtLogin = launchAtLogin
+        Form {
+            Section {
+                Toggle("Open Sapphire at login", isOn: $launchAtLogin.isEnabled)
+            } footer: {
+                if launchAtLogin.needsApproval {
+                    HStack {
+                        Text("macOS opens Sapphire at login once you allow it in Login Items.")
+                        Spacer()
+                        Button("Open Login Items…") { launchAtLogin.openLoginItemsSettings() }
+                    }
+                } else if let problem = launchAtLogin.problem {
+                    Text(problem)
+                } else {
+                    Text("Your widgets come back after a restart without opening Sapphire yourself.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560)
+        .fixedSize()
     }
 }
 
