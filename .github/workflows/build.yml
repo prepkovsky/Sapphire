@@ -28,6 +28,10 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # The rules in AGENTS.md that can be checked by reading the code. It takes about a second, so it runs first.
+      - name: Check project rules
+        run: swift scripts/check-rules.swift
+
       - name: Test SapphireKit
         run: swift test --package-path Packages/SapphireKit -Xswiftc -warnings-as-errors
 

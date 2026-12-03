@@ -21,7 +21,13 @@ Run the unit tests (Swift Testing):
 swift test --package-path Packages/SapphireKit
 ```
 
-CI (`.github/workflows/build.yml`) runs the tests and builds Debug and Release on every push to `main` and every pull request, on GitHub's `xcode-27` runner with Xcode 27.2. Warnings fail it, as errors. When the project moves to a newer Xcode, update `DEVELOPER_DIR` there too.
+Check the project rules below that can be checked by reading the code (private APIs in their modules, no dialogs or permission prompts where widgets show, never-key widget windows, debug tools compiled out, no unagreed dependencies):
+
+```sh
+swift scripts/check-rules.swift
+```
+
+CI (`.github/workflows/build.yml`) runs that check and the tests and builds Debug and Release on every push to `main` and every pull request, on GitHub's `xcode-27` runner with Xcode 27.2. Warnings fail it, as errors. When the project moves to a newer Xcode, update `DEVELOPER_DIR` there too.
 
 ## Project layout
 
@@ -41,6 +47,7 @@ Packages/SapphireKit/     Local Swift package: one library per module
 └── Tests/                Unit tests, one target per module
 Vendor/mediaremote-adapter/ Upstream adapter source, unchanged; built by the MediaRemoteAdapter target
 docs/                     Developer docs; spike results in docs/spikes.md
+scripts/check-rules.swift The project rules check, run by CI
 ```
 
 - `Sapphire/` is an Xcode **synchronized folder**: new files and folders inside it are picked up automatically. Don't edit `project.pbxproj` to add source files.
