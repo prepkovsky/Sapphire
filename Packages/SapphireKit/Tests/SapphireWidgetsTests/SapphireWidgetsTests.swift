@@ -173,3 +173,14 @@ struct MidnightScheduleTests {
         #expect(entries[2] == calendar.date(from: DateComponents(year: 2026, month: 12, day: 3)))
     }
 }
+
+struct WidgetCatalogColorTests {
+    /// Each category's widgets have colours of their own, so they're told apart at a glance in the library.
+    @Test func widgetsInACategoryHaveDifferentColours() {
+        for category in WidgetCategory.allCases {
+            let kinds = WidgetCatalog.all.filter { $0.category == category }
+            #expect(Set(kinds.map(\.color)).count == kinds.count, "\(category)")
+            #expect(Set(kinds.map(\.symbol)).count == kinds.count, "\(category)")
+        }
+    }
+}

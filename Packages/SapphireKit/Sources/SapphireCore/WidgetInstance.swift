@@ -15,11 +15,11 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
     /// The layout picked for each size, by the widget's own name for it. A size without one uses the widget's
     /// first layout for that size, so each size keeps its own choice.
     public var variants: [WidgetSize: String]
-    /// `nil` uses the standard background.
+    /// The widget's own background, font and monochrome. `nil` takes the surface's theme's (see `Theme.appearance(of:)`).
     public var background: WidgetBackground?
+    public var font: WidgetFont?
     /// Black and white: artwork goes grey and coloured accents take the text's colour. The background keeps its own.
-    public var isMonochrome: Bool
-    public var font: WidgetFont
+    public var isMonochrome: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -30,8 +30,8 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         privacy: PrivacyLevel? = nil,
         variants: [WidgetSize: String] = [:],
         background: WidgetBackground? = nil,
-        isMonochrome: Bool = false,
-        font: WidgetFont = .standard
+        isMonochrome: Bool? = nil,
+        font: WidgetFont? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -56,13 +56,9 @@ public enum WidgetFont: String, CaseIterable, Sendable {
 }
 
 extension WidgetInstance {
-    /// A new widget takes the background, font and monochrome every other widget on the surface shares, so it
-    /// matches what was set for all of them at once.
-    public mutating func takeSharedAppearance(from others: [WidgetInstance]) {
-        guard let first = others.first else { return }
-        if others.allSatisfy({ $0.background == first.background }) { background = first.background }
-        if others.allSatisfy({ $0.font == first.font }) { font = first.font }
-        if others.allSatisfy({ $0.isMonochrome == first.isMonochrome }) { isMonochrome = first.isMonochrome }
+    /// Whether the widget has a background, font or monochrome of its own rather than its theme's.
+    public var hasOwnAppearance: Bool {
+        background != nil || font != nil || isMonochrome != nil
     }
 
     /// The same widget somewhere else, for comparing two widgets apart from where they are.
@@ -98,9 +94,9 @@ extension WidgetInstance {
             WidgetSize(rawValue: key).map { ($0, value) }
         })
         background = try container.decodeIfPresent(WidgetBackground.self, forKey: .background)
-        isMonochrome = try container.decodeIfPresent(Bool.self, forKey: .isMonochrome) ?? false
-        // A font this version doesn't know is drawn as the standard one, rather than failing the whole file.
-        font = (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) } ?? .standard
+        isMonochrome = try container.decodeIfPresent(Bool.self, forKey: .isMonochrome)
+        // A font this version doesn't know is drawn as the theme's, rather than failing the whole file.
+        font = (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -115,7 +111,7 @@ extension WidgetInstance {
             try container.encode(Dictionary(uniqueKeysWithValues: variants.map { ($0.key.rawValue, $0.value) }), forKey: .variants)
         }
         try container.encodeIfPresent(background, forKey: .background)
-        if isMonochrome { try container.encode(true, forKey: .isMonochrome) }
-        if font != .standard { try container.encode(font.rawValue, forKey: .font) }
+        try container.encodeIfPresent(isMonochrome, forKey: .isMonochrome)
+        try container.encodeIfPresent(font?.rawValue, forKey: .font)
     }
 }

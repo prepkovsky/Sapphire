@@ -26,6 +26,7 @@ public struct NoteWidget: SapphireWidget {
     public static let kind = "note"
     public static let displayName = "Note"
     public static let symbol = "note.text"
+    public static let color = Color.yellow
     public static let sizes: [WidgetSize] = [.small, .medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
@@ -105,6 +106,7 @@ public struct QuoteWidget: SapphireWidget {
     public static let kind = "quote"
     public static let displayName = "Quote of the Day"
     public static let symbol = "quote.opening"
+    public static let color = Color.brown
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal

@@ -44,15 +44,24 @@ final class EditorModel {
 }
 
 /// The editor: surfaces and the widget library on the left, the canvas in the middle, and the selected widget's
-/// settings on the right.
+/// settings on the right. How much it shows around them is picked in the toolbar (`EditorStyle`).
 struct EditorView: View {
-    @State private var editor = EditorModel()
+    @State private var editor: EditorModel
     @State private var showsInspector = true
+    @AppStorage(EditorStyle.key) private var pickedStyle = EditorStyle.standard
+    private let styleOverride: EditorStyle?
+
+    init(editor: EditorModel = EditorModel(), style: EditorStyle? = nil) {
+        _editor = State(initialValue: editor)
+        styleOverride = style
+    }
+
+    private var style: EditorStyle { styleOverride ?? pickedStyle }
 
     var body: some View {
         NavigationSplitView {
             WidgetLibrary(editor: editor)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+                .navigationSplitViewColumnWidth(min: 200, ideal: style == .maximal ? 270 : 220, max: 320)
         } detail: {
             EditorCanvas(editor: editor)
                 .inspector(isPresented: $showsInspector) {
@@ -62,6 +71,19 @@ struct EditorView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker("Editor Style", selection: $pickedStyle) {
+                        ForEach(EditorStyle.allCases) { style in
+                            Label(style.displayName, systemImage: style.symbol).tag(style)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Style", systemImage: style.symbol)
+                }
+                .help("How much the editor shows: \(style.displayName). \(style.summary)")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsInspector.toggle()
                 } label: {
@@ -70,6 +92,7 @@ struct EditorView: View {
                 .help(showsInspector ? "Hide the inspector" : "Show the inspector")
             }
         }
+        .environment(\.editorStyle, style)
         .frame(minWidth: 960, minHeight: 560)
     }
 }

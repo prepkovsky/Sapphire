@@ -50,9 +50,10 @@ struct LayoutPreview: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 SurfaceBackdrop(surface: surface, space: space)
-                ForEach(layouts.shown(on: surface).widgets) { widget in
+                let layout = layouts.shown(on: surface)
+                ForEach(layout.widgets) { widget in
                     let frame = space.frame(of: widget)
-                    WidgetView(widget: widget, surface: surface, isPreview: true)
+                    WidgetView(widget: widget, theme: layout.theme, surface: surface, isPreview: true)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)
                 }

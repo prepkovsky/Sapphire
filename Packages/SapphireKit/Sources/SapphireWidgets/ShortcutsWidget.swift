@@ -99,6 +99,7 @@ public struct ShortcutsWidget: SapphireWidget {
     public static let kind = "shortcuts"
     public static let displayName = "Shortcuts"
     public static let symbol = "square.2.layers.3d.top.filled"
+    public static let color = Color.purple
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal

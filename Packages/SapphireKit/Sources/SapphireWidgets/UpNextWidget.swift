@@ -168,6 +168,7 @@ public struct UpNextWidget: SapphireWidget {
     public static let kind = "upNext"
     public static let displayName = "Up Next"
     public static let symbol = "calendar.badge.clock"
+    public static let color = Color.red
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance

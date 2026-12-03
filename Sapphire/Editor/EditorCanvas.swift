@@ -11,6 +11,7 @@ import SwiftUI
 struct EditorCanvas: View {
     @Environment(LayoutModel.self) private var layouts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.editorStyle) private var style
     @Bindable var editor: EditorModel
 
     @State private var drag: Drag?
@@ -42,28 +43,24 @@ struct EditorCanvas: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if style == .maximal {
+                CanvasHeader(editor: editor)
+                    .padding(.top, 14)
+            }
             GeometryReader { proxy in
                 canvas(fitting: proxy.size)
             }
-            .padding(24)
+            .padding(style == .minimal ? 14 : 24)
             // Clicking around the screen, like clicking an empty part of it, deselects.
             .background {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { deselect() }
             }
-            Divider()
-            HStack {
-                if let notice = editor.notice {
-                    Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                } else {
-                    Text(hint).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .font(.callout)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            footer
+        }
+        .background {
+            if style == .maximal { AmbientBackdrop() }
         }
         .focusable()
         .focusEffectDisabled()
@@ -86,6 +83,43 @@ struct EditorCanvas: View {
             else { return .ignored }
             nudge(selection, with: press)
             return .handled
+        }
+    }
+
+    /// What happened, or what can be done: a bar under the canvas, a glass capsule floating over the wallpaper in the
+    /// maximal style, and in the minimal style only something that went wrong.
+    @ViewBuilder
+    private var footer: some View {
+        let message = Group {
+            if let notice = editor.notice {
+                Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            } else {
+                Text(hint).foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        switch style {
+        case .minimal:
+            if editor.notice != nil {
+                Divider()
+                HStack { message; Spacer() }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+            }
+        case .standard:
+            Divider()
+            HStack { message; Spacer() }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+        case .maximal:
+            message
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .glassCapsule()
+                .padding(.bottom, 14)
+                .padding(.horizontal, 20)
         }
     }
 
@@ -129,6 +163,16 @@ struct EditorCanvas: View {
         .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
         .coordinateSpace(.named(Self.coordinateSpace))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // The screen floats over the window, the more so in the maximal style. Drawn behind it, so the live widgets
+        // don't have to be drawn again for a shadow of their own.
+        .background {
+            if style != .minimal {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.black)
+                    .shadow(color: .black.opacity(style == .maximal ? 0.55 : 0.25),
+                            radius: style == .maximal ? 30 : 10, y: style == .maximal ? 16 : 4)
+            }
+        }
         .dropDestination(for: String.self) { kinds, location in
             drop(kinds, at: location, scale: scale)
         } isTargeted: { isDropTarget = $0 }
@@ -154,7 +198,7 @@ struct EditorCanvas: View {
         let canvas = view.scaled(view.space.bounds)
         return ZStack(alignment: .topLeading) {
             if drag?.kind == .resize {
-                Self.outline(fits: target.fits, scale: view.scale)
+                Self.outline(fits: target.fits, cornerRadius: view.cornerRadius)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
             }
@@ -169,8 +213,8 @@ struct EditorCanvas: View {
     }
 
     /// Dashed, white where a widget fits and red where it doesn't.
-    private static func outline(fits: Bool, scale: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: WidgetView.cornerRadius * scale, style: .continuous)
+    private static func outline(fits: Bool, cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(fits ? Color.white.opacity(0.15) : Color.red.opacity(0.3))
             .strokeBorder(fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
     }
@@ -182,7 +226,7 @@ struct EditorCanvas: View {
         let place = moving.map { view.scaled($0.frame).origin } ?? frame.origin
         let isSelected = editor.selection == widget.id
         return ZStack(alignment: .bottomTrailing) {
-            CanvasWidget(widget: widget, surface: surface, size: frame.size, scale: view.scale)
+            CanvasWidget(widget: widget, theme: view.layout.theme, surface: surface, size: frame.size, scale: view.scale)
                 .equatable()
                 .allowsHitTesting(false)
             // Catches clicks and drags over the whole card; the widget's own buttons stay inert here.
@@ -204,10 +248,10 @@ struct EditorCanvas: View {
         .frame(width: frame.width, height: frame.height)
         .overlay {
             ZStack {
-                RoundedRectangle(cornerRadius: WidgetView.cornerRadius * view.scale, style: .continuous)
+                RoundedRectangle(cornerRadius: view.cornerRadius, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
                 if let moving, !moving.fits {
-                    Self.outline(fits: false, scale: view.scale)
+                    Self.outline(fits: false, cornerRadius: view.cornerRadius)
                 }
             }
             .allowsHitTesting(false)
@@ -360,20 +404,21 @@ struct EditorCanvas: View {
 /// it rather than drawing what it shows again on every step.
 private struct CanvasWidget: View, Equatable {
     let widget: WidgetInstance
+    let theme: Theme
     let surface: Surface
     /// In canvas points.
     let size: CGSize
     let scale: CGFloat
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.widget.withCenter(.zero) == rhs.widget.withCenter(.zero)
+        lhs.widget.withCenter(.zero) == rhs.widget.withCenter(.zero) && lhs.theme == rhs.theme
             && lhs.surface == rhs.surface && lhs.size == rhs.size && lhs.scale == rhs.scale
     }
 
     var body: some View {
         let isHidden = surface == .lockScreen
             && WidgetCatalog.kind(widget.kind)?.privacy(for: widget, on: .lockScreen) == .hidden
-        WidgetView(widget: widget, surface: surface, isPreview: true)
+        WidgetView(widget: widget, theme: theme, surface: surface, isPreview: true)
             .frame(width: size.width / scale, height: size.height / scale)
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -394,6 +439,9 @@ private struct CanvasSpace {
     let layout: SurfaceLayout
     let space: LayoutSpace
     let scale: CGFloat
+
+    /// The widgets' corners at the canvas's scale.
+    var cornerRadius: CGFloat { layout.theme.cornerRadius * scale }
 
     func scaled(_ rect: CGRect) -> CGRect {
         CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
@@ -417,13 +465,14 @@ private struct CanvasSpace {
 /// Roughly what macOS draws on the lock screen, at full size: a dark backdrop, the date and time at the top, and the
 /// avatar and password prompt at the bottom. Shows what widgets keep clear of.
 struct LockScreenBackdrop: View {
-    /// A stand-in for the wallpaper, also behind the layout thumbnails.
+    /// A stand-in for the wallpaper, for when it can't be read.
     static let wallpaper = LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.32), Color(red: 0.04, green: 0.05, blue: 0.11)],
                                           startPoint: .top, endPoint: .bottom)
 
     var body: some View {
         ZStack {
-            Self.wallpaper
+            // Since macOS 14 the lock screen shows the desktop's wallpaper.
+            WallpaperView()
             VStack(spacing: 0) {
                 Text(.now, format: .dateTime.weekday(.wide).day().month(.wide))
                     .font(.system(size: 22, weight: .semibold))

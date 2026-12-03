@@ -56,6 +56,9 @@ public protocol SapphireWidget {
     static var displayName: String { get }
     /// An SF Symbol for lists of widgets.
     static var symbol: String { get }
+    /// The colour the symbol is shown on, so the widget is quick to spot in a list. Different from the others in
+    /// its category.
+    static var color: Color { get }
     /// The first one is the default.
     static var sizes: [WidgetSize] { get }
     static var defaultOptions: Options { get }
@@ -89,6 +92,7 @@ public struct WidgetKind: Identifiable, Sendable {
     public let id: String
     public let displayName: String
     public let symbol: String
+    public let color: Color
     public let sizes: [WidgetSize]
     public let defaultPrivacy: PrivacyLevel
     public let redactedSummary: String?
@@ -102,6 +106,7 @@ public struct WidgetKind: Identifiable, Sendable {
         id = Widget.kind
         displayName = Widget.displayName
         symbol = Widget.symbol
+        color = Widget.color
         sizes = Widget.sizes
         defaultPrivacy = Widget.defaultPrivacy
         redactedSummary = Widget.redactedSummary

@@ -7,6 +7,8 @@ struct WidgetInspector: View {
     @Environment(LayoutModel.self) private var layouts
     @Environment(LockScreenHost.self) private var lockScreen
     @Environment(DesktopHost.self) private var desktop
+    @Environment(ThemeLibrary.self) private var library
+    @Environment(\.editorStyle) private var style
     @Bindable var editor: EditorModel
 
     var body: some View {
@@ -23,6 +25,22 @@ struct WidgetInspector: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
+            }
+            // A banner in its colour, staying in view while the settings scroll.
+            if style == .maximal {
+                Group {
+                    if let selected, !editor.showsSurfaceSettings {
+                        header(for: selected)
+                    } else {
+                        let layout = layouts.document[editor.surface]
+                        InspectorHeader(title: editor.surface.displayName,
+                                        subtitle: "\(library.matching(layout.theme)?.name ?? "Your own") theme",
+                                        symbol: editor.surface.symbol, color: editor.surface.color)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
             }
             if let selected, !editor.showsSurfaceSettings {
                 settings(for: selected)
@@ -49,55 +67,25 @@ struct WidgetInspector: View {
                 } header: {
                     Text("Desktop")
                 } footer: {
-                    Text("Widgets sit on the desktop of every display and every Space, behind your windows. A widget covers any desktop icon under it.")
+                    Explanation("Widgets sit on the desktop of every display and every Space, behind your windows. A widget covers any desktop icon under it.")
                 }
             }
-            Section {
-                let widgets = layouts.document[editor.surface].widgets
-                Toggle("Monochrome widgets", isOn: Binding {
-                    !widgets.isEmpty && widgets.allSatisfy(\.isMonochrome)
-                } set: { isOn in
-                    layouts.setMonochrome(isOn, on: editor.surface)
-                })
-                .disabled(widgets.isEmpty)
-            } footer: {
-                Text("Turns every widget black and white, or back. Each widget can also be set on its own.")
-            }
-            let widgets = layouts.document[editor.surface].widgets
-            if !widgets.isEmpty {
-                Section {
-                    SurfaceBackgroundControls(surface: editor.surface)
-                } header: {
-                    Text("Background for All Widgets")
-                } footer: {
-                    Text(widgets.allSatisfy(\.isMonochrome)
-                         ? "Every widget is monochrome, so they're all neutral glass. Their own backgrounds come back when monochrome is off."
-                         : "Changes every widget's background at once. Each widget can still be changed on its own, and widgets you add take what the others share.")
-                }
-                Section {
-                    let first = widgets[0].font
-                    FontPicker(selection: widgets.allSatisfy { $0.font == first } ? first : nil) { font in
-                        layouts.setFont(font, on: editor.surface)
-                    }
-                } header: {
-                    Text("Font for All Widgets")
-                } footer: {
-                    Text("Standard keeps each widget's own mix, such as rounded figures beside plain text. The others set all of every widget's text in one style.")
-                }
-            }
+            ThemeSettings(surface: editor.surface)
             if editor.surface == .lockScreen {
                 Section {
                     Toggle("Arrange on the lock screen", isOn: $lockScreen.isArranging)
                         .disabled(!lockScreen.isEnabled)
                 } footer: {
-                    Text("Next time you lock your Mac, drag the widgets into place right on the lock screen. Their buttons don't work while you arrange, so this turns off when you unlock.")
+                    Explanation("Next time you lock your Mac, drag the widgets into place right on the lock screen. Their buttons don't work while you arrange, so this turns off when you unlock.")
                 }
             }
-            Section {
-                Text(editor.selection == nil
+            if style.explains {
+                Section {
+                    Text(editor.selection == nil
                      ? "Select a widget to change it, or drag one in from the sidebar."
-                     : "These apply to the whole \(editor.surface == .lockScreen ? "lock screen" : "desktop"). Switch back above to change the selected widget.")
-                    .foregroundStyle(.secondary)
+                         : "These apply to the whole \(editor.surface == .lockScreen ? "lock screen" : "desktop"). Switch back above to change the selected widget.")
+                        .foregroundStyle(.secondary)
+                }
             }
             if layouts.isReadOnly {
                 Section {
@@ -109,13 +97,22 @@ struct WidgetInspector: View {
         .formStyle(.grouped)
     }
 
+    private func header(for widget: WidgetInstance) -> some View {
+        let kind = WidgetCatalog.kind(widget.kind)
+        return InspectorHeader(title: kind?.displayName ?? widget.kind,
+                               subtitle: [kind?.category.displayName, widget.size.displayName].compactMap { $0 }.joined(separator: " · "),
+                               symbol: kind?.symbol ?? "questionmark.square.dashed", color: kind?.color ?? .gray)
+    }
+
     @ViewBuilder
     private func settings(for widget: WidgetInstance) -> some View {
         let kind = WidgetCatalog.kind(widget.kind)
+        let theme = layouts.document[editor.surface].theme
+        let appearance = theme.appearance(of: widget)
         Form {
-            Section {
-                Label(kind?.displayName ?? widget.kind, systemImage: kind?.symbol ?? "questionmark.square.dashed")
-                    .font(.headline)
+            // The minimal style names it in the switch above only, and the maximal one over the form.
+            if style == .standard {
+                Section { header(for: widget) }
             }
             if let kind, kind.sizes.count > 1 {
                 Section("Size") {
@@ -134,43 +131,62 @@ struct WidgetInspector: View {
             }
             if let kind, kind.variants(for: widget.size).count > 1 {
                 Section {
-                    LayoutPicker(widget: widget, kind: kind, surface: editor.surface)
+                    LayoutPicker(widget: widget, kind: kind, surface: editor.surface, theme: theme)
                 } header: {
                     Text("Layout")
                 } footer: {
-                    Text("Each size remembers its own layout.")
+                    Explanation("Each size remembers its own layout.")
                 }
             }
             Section {
-                BackgroundControls(widget: widget, surface: editor.surface)
+                BackgroundEditor(background: widget.background ?? theme.background, colorsDisabled: appearance.isMonochrome) { background in
+                    layouts.setBackground(background, for: widget.id, on: editor.surface)
+                }
+                if widget.background != nil {
+                    Button("Use Theme's Background") {
+                        layouts.setBackground(nil, for: widget.id, on: editor.surface)
+                    }
+                }
             } header: {
                 Text("Background")
             } footer: {
-                let background = widget.background ?? .standard
-                if widget.isMonochrome, background.style != .none {
-                    Text(background.style.summary + " While the widget is monochrome, it's neutral glass instead: a light blur with a soft white sheen.")
+                let background = widget.background ?? theme.background
+                let source = widget.background == nil ? " From the theme." : " The widget's own, instead of the theme's."
+                if appearance.isMonochrome, background.style != .none {
+                    Explanation(background.style.summary + " While the widget is monochrome, it's neutral glass instead: a light blur with a soft white sheen." + source)
                 } else {
-                    Text(background.style.summary
-                         + (background.tint != nil && background.style != .solid ? " The tint's opacity sets how strong it is." : ""))
+                    Explanation(background.style.summary + (background.hasColor ? background.tintSource.summary : "") + source)
                 }
             }
             Section {
-                FontPicker(selection: widget.font) { font in
+                FontPicker(selection: appearance.font) { font in
                     layouts.setFont(font, for: widget.id, on: editor.surface)
+                }
+                if widget.font != nil {
+                    Button("Use Theme's Font") {
+                        layouts.setFont(nil, for: widget.id, on: editor.surface)
+                    }
                 }
             } header: {
                 Text("Font")
             } footer: {
-                Text("Standard keeps the widget's own mix, such as rounded figures beside plain text. The others set all of its text in one style.")
+                Explanation("Standard keeps the widget's own mix, such as rounded figures beside plain text. The others set all of its text in one style."
+                     + (widget.font == nil ? " From the theme." : ""))
             }
             Section {
                 Toggle("Monochrome", isOn: Binding {
-                    layouts.widget(widget.id, on: editor.surface)?.isMonochrome ?? false
+                    appearance.isMonochrome
                 } set: { isOn in
                     layouts.setMonochrome(isOn, for: widget.id, on: editor.surface)
                 })
+                if widget.isMonochrome != nil {
+                    Button("Use Theme's Setting") {
+                        layouts.setMonochrome(nil, for: widget.id, on: editor.surface)
+                    }
+                }
             } footer: {
-                Text("Black and white: artwork goes grey, coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off.")
+                Explanation("Black and white: artwork goes grey, coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off."
+                     + (widget.isMonochrome == nil ? " From the theme." : ""))
             }
             options(for: widget)
             WidgetOptionsSections(widget: widget, surface: editor.surface)
@@ -185,6 +201,8 @@ struct WidgetInspector: View {
             }
         }
         .formStyle(.grouped)
+        // Its switches and sliders in its own colour.
+        .tint(style == .maximal ? kind?.color : nil)
     }
 
     /// Each widget's own settings.
@@ -199,7 +217,7 @@ struct WidgetInspector: View {
                     layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.hidesWhenEmpty = hides }
                 })
             } footer: {
-                Text("Hides when no app has a song or video loaded, for example after quitting Spotify or closing the YouTube tab, and comes back when one plays. A paused song keeps it, so you can play it again.")
+                Explanation("Hides when no app has a song or video loaded, for example after quitting Spotify or closing the YouTube tab, and comes back when one plays. A paused song keeps it, so you can play it again.")
             }
             Section {
                 Toggle("Playing bars", isOn: Binding {
@@ -208,7 +226,7 @@ struct WidgetInspector: View {
                     layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.showsPlayingBars = shows }
                 })
             } footer: {
-                Text("Little bars in the corner that bounce while something plays and rest when it's paused.")
+                Explanation("Little bars in the corner that bounce while something plays and rest when it's paused.")
             }
             Section {
                 Toggle("Lyrics", isOn: Binding {
@@ -238,7 +256,7 @@ struct WidgetInspector: View {
             } header: {
                 Text("Shows")
             } footer: {
-                Text("Updated every 2 seconds while the widget is on screen. Graphs show the last 2 minutes.")
+                Explanation("Updated every 2 seconds while the widget is on screen. Graphs show the last 2 minutes.")
             }
             if current.showsNetwork {
                 Section {
@@ -248,7 +266,7 @@ struct WidgetInspector: View {
                         layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.surface) { $0.showsBits = inBits }
                     })
                 } footer: {
-                    Text("Mb/s, as internet plans and speed tests give speeds, rather than MB/s.")
+                    Explanation("Mb/s, as internet plans and speed tests give speeds, rather than MB/s.")
                 }
             }
         case ClockWidget.kind:
@@ -278,7 +296,7 @@ struct WidgetInspector: View {
         } header: {
             Text("On the Lock Screen")
         } footer: {
-            Text("Anyone at your Mac can see the lock screen, so you can show less there.")
+            Explanation("Anyone at your Mac can see the lock screen, so you can show less there.")
         }
     }
 

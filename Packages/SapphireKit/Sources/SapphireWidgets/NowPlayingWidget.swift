@@ -38,6 +38,7 @@ public struct NowPlayingWidget: SapphireWidget {
     public static let kind = "nowPlaying"
     public static let displayName = "Now Playing"
     public static let symbol = "music.note"
+    public static let color = Color.pink
     public static let sizes: [WidgetSize] = [.medium, .large, .small]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music

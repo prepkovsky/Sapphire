@@ -65,7 +65,7 @@ struct WidgetOptionsSections: View {
             Section {
                 Toggle("Include this Mac", isOn: access(DeviceBatteriesWidget.self).binding(\.showsMac))
             } footer: {
-                Text("Magic Keyboard, Mouse and Trackpad, and AirPods and other Bluetooth devices while they're connected. Checked every 2 minutes while the widget is on screen.")
+                Explanation("Magic Keyboard, Mouse and Trackpad, and AirPods and other Bluetooth devices while they're connected. Checked every 2 minutes while the widget is on screen.")
             }
         case TopAppsWidget.kind:
             Section {
@@ -75,7 +75,7 @@ struct WidgetOptionsSections: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("An app's helpers count with it, as in Activity Monitor. Updated every 3 seconds while the widget is on screen. The CPU and Memory layout shows both.")
+                Explanation("An app's helpers count with it, as in Activity Monitor. Updated every 3 seconds while the widget is on screen. The CPU and Memory layout shows both.")
             }
         case NoteWidget.kind:
             NoteOptions(options: access(NoteWidget.self))
@@ -268,7 +268,7 @@ private struct WorldClocksOptions: View {
         } header: {
             Text("Cities")
         } footer: {
-            Text("Up to \(Self.limit). Cities are found among time zones, so pick the nearest big city.")
+            Explanation("Up to \(Self.limit). Cities are found among time zones, so pick the nearest big city.")
         }
     }
 
@@ -310,7 +310,7 @@ private struct FocusTimerOptions: View {
             Stepper("Break: \(value.restMinutes) min", value: options.binding(\.restMinutes), in: 1...60)
             Toggle("Play a sound when time's up", isOn: options.binding(\.playsSound))
         } footer: {
-            Text("There's one timer: every Focus Timer widget, on the desktop and the lock screen, shows it. New lengths count from the next time it's started.")
+            Explanation("There's one timer: every Focus Timer widget, on the desktop and the lock screen, shows it. New lengths count from the next time it's started.")
         }
     }
 }
@@ -363,7 +363,7 @@ private struct UpNextOptions: View {
         } header: {
             Text("Calendars")
         } footer: {
-            Text("Events from today to a week ahead. They never leave your Mac.")
+            Explanation("Events from today to a week ahead. They never leave your Mac.")
         }
     }
 }
@@ -403,7 +403,7 @@ private struct RemindersOptions: View {
         } header: {
             Text("Reminders")
         } footer: {
-            Text("Reminders that aren't done yet, those due soonest first. Click a reminder's circle on the desktop to complete it; on the lock screen they can't be changed. They never leave your Mac.")
+            Explanation("Reminders that aren't done yet, those due soonest first. Click a reminder's circle on the desktop to complete it; on the lock screen they can't be changed. They never leave your Mac.")
         }
         // The lists, for the picker, load while something uses them.
         .onAppear { reminders.beginUse() }
@@ -470,7 +470,7 @@ private struct PhotoFrameOptions: View {
         } header: {
             Text("Photos")
         } footer: {
-            Text("Choose photos, or folders of them, up to \(PhotoAlbum.limit). Sapphire keeps its own smaller copies, so the widget never reads your folders. On the lock screen, photos are hidden until you choose to show them.")
+            Explanation("Choose photos, or folders of them, up to \(PhotoAlbum.limit). Sapphire keeps its own smaller copies, so the widget never reads your folders. On the lock screen, photos are hidden until you choose to show them.")
         }
         .task(id: value.album) {
             count = value.album.map { PhotoAlbum.photos(in: $0).count }
@@ -547,7 +547,7 @@ private struct HabitsOptions: View {
         } header: {
             Text("Habits")
         } footer: {
-            Text("Tick a habit off on the widget each day it's done. Each habit keeps its own history, and the streak survives until the end of the next day.")
+            Explanation("Tick a habit off on the widget each day it's done. Each habit keeps its own history, and the streak survives until the end of the next day.")
         }
     }
 
@@ -614,7 +614,7 @@ private struct ShortcutsOptions: View {
         } header: {
             Text("Shortcuts")
         } footer: {
-            Text("Click one on the widget to run it. Shortcuts only go on the desktop, so nobody can run them without unlocking your Mac.")
+            Explanation("Click one on the widget to run it. Shortcuts only go on the desktop, so nobody can run them without unlocking your Mac.")
         }
         .task {
             installed = await ShortcutsRunner.installed()

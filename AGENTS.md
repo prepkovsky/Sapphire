@@ -35,14 +35,14 @@ CI (`.github/workflows/build.yml`) runs that check and the tests and builds Debu
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment), LaunchAtLogin
 ├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor (locked, and whether the screen can be seen)
-├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides; the arrow keys nudge the selected widget), inspector and each widget's settings (WidgetOptionsSections)
+├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides; the arrow keys nudge the selected widget), inspector with the surface's theme (ThemeSettings, ThemeLibrary) and each widget's settings (WidgetOptionsSections). EditorStyle (minimal, standard, maximal, picked at the top right) decides how much it shows: put explanations under settings in `Explanation`, which the minimal style hides
 ├── Settings/             Settings window: General (open at login), lock screen and desktop previews and switches, About
-├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
+├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests, EditorSnapshot to save the editor as a PNG without a screenshot); wrapped in #if DEBUG
 └── Assets.xcassets
 Packages/SapphireKit/     Local Swift package: one library per module
-├── Sources/SapphireCore  Shared models: surfaces, free placement (SurfaceLayout, LayoutSpace, guides), backgrounds, layouts.json and its migrations; later themes
+├── Sources/SapphireCore  Shared models: surfaces, free placement (SurfaceLayout, LayoutSpace, guides), backgrounds and themes (Theme, saved as .sapphiretheme files by ThemeStore), a picture's colour (DominantColor), layouts.json and its migrations
 ├── Sources/NowPlayingKit Now-playing sources, the track model and NowPlayingState, shared by widgets
-├── Sources/SapphireWidgets The SapphireWidget protocol, the widget catalog, built-in widgets and their services
+├── Sources/SapphireWidgets The SapphireWidget protocol (each widget has a symbol and a colour), the widget catalog, built-in widgets and their services, WidgetView (draws a widget in its theme) and ThemeColors (tints from the wallpaper or artwork)
 ├── Sources/SkyLightBridge Private SkyLight calls for the lock screen (runtime-loaded, fail-soft)
 └── Tests/                Unit tests, one target per module
 Vendor/mediaremote-adapter/ Upstream adapter source, unchanged; built by the MediaRemoteAdapter target
@@ -62,7 +62,7 @@ scripts/check-rules.swift The project rules check, run by CI
 - **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
 - **Some widgets stay off the lock screen.** A widget lists the surfaces it allows (`SapphireWidget.surfaces`); Shortcuts is desktop only, since anyone at the Mac could run them. The editor, `LayoutModel` and `LockScreenHost` all check it. For the same reason, widgets that change the user's own data, such as ticking off a reminder, do it only on the desktop (`WidgetContext.surface`).
 - **Permissions are asked for from the editor only.** Calendars (Up Next) and Reminders are requested by a button in the inspector, never by a widget, which may be on the lock screen. Both need only the `com.apple.security.personal-information.calendars` entitlement, since EventKit keeps them in one database, plus a usage description each. Photos are copied into Sapphire's own folder when chosen, so the Photo Frame never reads the user's folders.
-- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when nothing can be seen: while the display sleeps, the screen saver runs or another user has the Mac (`LockStateMonitor.isScreenVisible`). A closed `WidgetPanel` drops its views, so what its widget started stops even if something still holds the window.
+- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when nothing can be seen: while the display sleeps, the screen saver runs or another user has the Mac (`LockStateMonitor.isScreenVisible`). A closed `WidgetPanel` drops its views, so what its widget started stops even if something still holds the window. A tint from the artwork keeps now playing running only while a widget with it is on screen, and colours are worked out once per picture (`ThemeColors`).
 
 ## Conventions
 

@@ -8,14 +8,15 @@ import SwiftUI
 /// The host moves its window; this only reports the drag.
 struct ArrangeableWidget: View {
     let widget: WidgetInstance
+    let theme: Theme
     let onDrag: () -> Void
     let onDrop: () -> Void
 
     var body: some View {
-        WidgetView(widget: widget, surface: .lockScreen, fadesWhenHidden: true)
+        WidgetView(widget: widget, theme: theme, surface: .lockScreen, fadesWhenHidden: true)
             .allowsHitTesting(false)
             .overlay {
-                RoundedRectangle(cornerRadius: WidgetView.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
                     .strokeBorder(.white.opacity(0.9), style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
                     .allowsHitTesting(false)
             }
@@ -34,14 +35,17 @@ struct ArrangeableWidget: View {
 final class ArrangeOverlayModel {
     let screenSize: CGSize
     let blocked: [CGRect]
+    /// The widgets' corners, for the outline of where one will land.
+    let cornerRadius: Double
     /// Where the dragged widget would land, in the screen's points with the origin at the top left.
     var target: CGRect?
     var fits = true
     var guides = SnapResult(frame: .zero)
 
-    init(space: LayoutSpace) {
+    init(space: LayoutSpace, cornerRadius: Double) {
         screenSize = space.size
         blocked = space.blocked
+        self.cornerRadius = cornerRadius
     }
 
     func clear() {
@@ -65,7 +69,7 @@ struct ArrangeOverlayView: View {
                         .frame(width: zone.width, height: zone.height)
                         .offset(x: zone.minX, y: zone.minY)
                 }
-                RoundedRectangle(cornerRadius: WidgetView.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: model.cornerRadius, style: .continuous)
                     .fill(model.fits ? Color.white.opacity(0.12) : Color.red.opacity(0.25))
                     .strokeBorder(model.fits ? Color.white.opacity(0.8) : Color.red, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
                     .frame(width: target.width, height: target.height)

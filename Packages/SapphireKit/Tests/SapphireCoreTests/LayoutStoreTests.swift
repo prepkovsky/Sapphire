@@ -94,13 +94,52 @@ struct LayoutStoreTests {
         guard case .upgraded(let upgraded, from: 1) = store.load(screenSize: screen) else {
             Issue.record("expected .upgraded from 1"); return
         }
-        #expect(upgraded.schemaVersion == 2)
+        #expect(upgraded.schemaVersion == LayoutDocument.currentSchemaVersion)
         let widget = try #require(upgraded.lockScreen.widgets.first)
         // Where the grid put it on a 14-inch MacBook: 167 + 2 x 192 across, 102 + 2 x 192 down.
         #expect(LayoutSpace(size: screen).frame(of: widget) == CGRect(x: 551, y: 486, width: 368, height: 176))
         #expect(widget.options == .object(["showsLyrics": .bool(true)]))
         #expect(widget.variants == [.medium: "glow"])
-        #expect(widget.background?.style == .clear)
+        // Its only widget's background is what the surface's widgets share, so it becomes the theme.
+        #expect(upgraded.lockScreen.theme.background.style == .clear)
+        #expect(widget.background == nil)
+    }
+
+    /// A version 2 file, from before themes: a look set for all widgets at once was saved on each of them.
+    private let freeFile = #"""
+    {"schemaVersion": 2,
+     "lockScreen": {"widgets": [
+       {"id": "00000000-0000-0000-0000-000000000001", "kind": "nowPlaying", "size": "medium",
+        "center": {"x": 0.5, "y": 0.5}, "background": {"style": "clear"}, "font": "serif", "monochrome": true}]},
+     "desktop": {"widgets": [
+       {"id": "00000000-0000-0000-0000-000000000002", "kind": "clock", "size": "small",
+        "center": {"x": 0.2, "y": 0.3}, "font": "serif"},
+       {"id": "00000000-0000-0000-0000-000000000003", "kind": "date", "size": "small",
+        "center": {"x": 0.6, "y": 0.3}, "font": "serif", "monochrome": true,
+        "background": {"style": "solid", "tint": {"red": 1, "green": 0, "blue": 0}}}]}}
+    """#
+
+    @Test func upgradesWhatWidgetsShareIntoTheTheme() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(freeFile.utf8).write(to: store.fileURL)
+        guard case .upgraded(let upgraded, from: 2) = store.load(screenSize: screen) else {
+            Issue.record("expected .upgraded from 2"); return
+        }
+        #expect(upgraded.schemaVersion == LayoutDocument.currentSchemaVersion)
+        #expect(upgraded.lockScreen.theme == Theme(background: WidgetBackground(style: .clear), font: .serif, isMonochrome: true))
+        #expect(!upgraded.lockScreen.widgets[0].hasOwnAppearance)
+        // On the desktop only the font is shared. The rest stays with each widget, and looks as it did.
+        let desktop = upgraded.desktop
+        #expect(desktop.theme == Theme(font: .serif))
+        #expect(desktop.widgets.map(\.font) == [nil, nil])
+        #expect(desktop.widgets.map(\.isMonochrome) == [nil, true])
+        #expect(desktop.widgets.map { desktop.theme.appearance(of: $0).isMonochrome } == [false, true])
+        #expect(desktop.widgets[1].background?.style == .solid)
+        #expect(desktop.theme.appearance(of: desktop.widgets[0]).background == .standard)
+        // Saved and read again, it's version 3 as it is.
+        try store.save(upgraded)
+        guard case .loaded(let loaded) = store.load(screenSize: screen) else { Issue.record("expected .loaded"); return }
+        #expect(loaded == upgraded)
     }
 
     @Test func backsUpTheOldFileOnce() throws {

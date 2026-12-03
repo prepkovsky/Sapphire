@@ -114,6 +114,7 @@ public struct HabitsWidget: SapphireWidget {
     public static let kind = "habits"
     public static let displayName = "Habits"
     public static let symbol = "checkmark.circle"
+    public static let color = Color.green
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal

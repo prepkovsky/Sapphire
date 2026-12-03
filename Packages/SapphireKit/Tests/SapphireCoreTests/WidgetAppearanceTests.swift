@@ -66,80 +66,39 @@ struct WidgetAppearanceTests {
         #expect(try JSONDecoder().decode(WidgetBackground.self, from: data).isNeutralGlass == false)
     }
 
-    @Test func savesMonochromeOnlyWhenOn() throws {
+    @Test func savesMonochromeOnlyWhenTheWidgetHasItsOwn() throws {
         var widget = WidgetInstance(kind: "date", size: .small, center: RelativePoint(x: 0.5, y: 0.5))
         let plainData = try JSONEncoder().encode(widget)
         let plain = try #require(try JSONSerialization.jsonObject(with: plainData) as? [String: Any])
         #expect(plain["monochrome"] == nil)
-        widget.isMonochrome = true
-        let data = try JSONEncoder().encode(widget)
-        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(object["monochrome"] as? Bool == true)
-        #expect(try JSONDecoder().decode(WidgetInstance.self, from: data).isMonochrome)
-    }
-
-    @Test func turnsEveryWidgetMonochromeAtOnce() {
-        let clock = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.2, y: 0.3))
-        let date = WidgetInstance(kind: "date", size: .small, center: RelativePoint(x: 0.6, y: 0.3))
-        var layout = SurfaceLayout(widgets: [clock, date])
-        layout.setMonochrome(true, for: date.id)
-        #expect(layout.widgets.map(\.isMonochrome) == [false, true])
-        layout.setMonochrome(true)
-        #expect(layout.widgets.allSatisfy { $0.isMonochrome })
-        layout.setMonochrome(false)
-        #expect(!layout.widgets.contains { $0.isMonochrome })
+        // Off is saved too, for a widget kept in colour under a monochrome theme.
+        for value in [true, false] {
+            widget.isMonochrome = value
+            let data = try JSONEncoder().encode(widget)
+            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(object["monochrome"] as? Bool == value)
+            #expect(try JSONDecoder().decode(WidgetInstance.self, from: data).isMonochrome == value)
+        }
     }
 
     @Test func savesTheFontOnlyWhenPicked() throws {
         var widget = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5))
         let plain = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any])
         #expect(plain["font"] == nil)
+        widget.font = .standard
+        let standard = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any])
+        #expect(standard["font"] as? String == "standard")
         widget.font = .serif
         let data = try JSONEncoder().encode(widget)
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["font"] as? String == "serif")
         #expect(try JSONDecoder().decode(WidgetInstance.self, from: data).font == .serif)
-        // One a newer version added is drawn as the standard font, and the rest of the widget still loads.
+        // One a newer version added is drawn as the theme's, and the rest of the widget still loads.
         var future = object
         future["font"] = "fromTheFuture"
         let loaded = try JSONDecoder().decode(WidgetInstance.self, from: JSONSerialization.data(withJSONObject: future))
-        #expect(loaded.font == .standard)
+        #expect(loaded.font == nil)
         #expect(loaded.kind == "clock")
-    }
-
-    @Test func changesEveryWidgetsFontAndBackgroundAtOnce() {
-        let blue = RGBAColor(red: 0, green: 0, blue: 1, opacity: 0.3)
-        let clock = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.2, y: 0.3),
-                                   background: WidgetBackground(style: .frosted, tint: blue))
-        let date = WidgetInstance(kind: "date", size: .small, center: RelativePoint(x: 0.6, y: 0.3))
-        var layout = SurfaceLayout(widgets: [clock, date])
-        layout.setFont(.rounded, for: date.id)
-        #expect(layout.widgets.map(\.font) == [.standard, .rounded])
-        layout.setFont(.monospaced)
-        #expect(layout.widgets.allSatisfy { $0.font == .monospaced })
-        // A new style for all keeps each widget's tint.
-        layout.updateBackgrounds { $0.style = .clear }
-        #expect(layout.widgets.map(\.background) == [WidgetBackground(style: .clear, tint: blue), WidgetBackground(style: .clear)])
-        // Back to the standard one is stored as no background of its own.
-        layout.updateBackgrounds { $0 = .standard }
-        #expect(layout.widgets.allSatisfy { $0.background == nil })
-    }
-
-    @Test func newWidgetsMatchWhatTheOthersShare() {
-        let glass = WidgetBackground(style: .glass)
-        let others = [
-            WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.2, y: 0.3), background: glass, isMonochrome: true, font: .serif),
-            WidgetInstance(kind: "date", size: .small, center: RelativePoint(x: 0.6, y: 0.3), background: glass, font: .serif),
-        ]
-        var added = WidgetInstance(kind: "battery", size: .small, center: RelativePoint(x: 0.5, y: 0.7))
-        added.takeSharedAppearance(from: others)
-        #expect(added.background == glass)
-        #expect(added.font == .serif)
-        // They don't agree on monochrome, so it keeps its own.
-        #expect(!added.isMonochrome)
-        var first = WidgetInstance(kind: "battery", size: .small, center: RelativePoint(x: 0.5, y: 0.7))
-        first.takeSharedAppearance(from: [])
-        #expect(first.background == nil && first.font == .standard)
     }
 
     @Test func monochromeSwapsTheBackgroundForNeutralGlass() {

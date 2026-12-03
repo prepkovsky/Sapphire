@@ -102,6 +102,7 @@ public struct BatteryWidget: SapphireWidget {
     public static let kind = "battery"
     public static let displayName = "Battery"
     public static let symbol = "battery.75percent"
+    public static let color = Color.green
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.mac

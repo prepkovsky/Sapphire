@@ -1,11 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// Everything in `layouts.json`: one layout per surface, shown on every display.
+/// Everything in `layouts.json`: one layout per surface, shown on every display, each with its theme.
 ///
-/// Version 1 placed widgets on a grid of cells; version 2 places them freely. Version 1 files are converted on load.
+/// Version 1 placed widgets on a grid of cells; version 2 places them freely; version 3 adds a theme to each surface.
+/// Older files are converted on load.
 public struct LayoutDocument: Hashable, Codable, Sendable {
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     public var schemaVersion: Int
     public var lockScreen: SurfaceLayout
@@ -72,11 +73,15 @@ public struct LayoutStore: Sendable {
         do {
             let version = try JSONDecoder().decode(VersionHeader.self, from: data).schemaVersion
             guard version <= LayoutDocument.currentSchemaVersion else { return .newerVersion(version) }
-            if version == 1 {
-                let old = try JSONDecoder().decode(GridLayoutDocument.self, from: data)
-                return .upgraded(old.converted(screenSize: screenSize), from: 1)
+            guard version < LayoutDocument.currentSchemaVersion else {
+                return .loaded(try JSONDecoder().decode(LayoutDocument.self, from: data))
             }
-            return .loaded(try JSONDecoder().decode(LayoutDocument.self, from: data))
+            var document = version == 1
+                ? try JSONDecoder().decode(GridLayoutDocument.self, from: data).converted(screenSize: screenSize)
+                : try JSONDecoder().decode(LayoutDocument.self, from: data)
+            document.schemaVersion = LayoutDocument.currentSchemaVersion
+            for surface in Surface.allCases { document[surface].moveSharedAppearanceIntoTheme() }
+            return .upgraded(document, from: version)
         } catch {
             return .unreadable(String(describing: error))
         }

@@ -15,6 +15,7 @@ struct WidgetServices {
     let focus = FocusTimerState()
     let habits = HabitStore()
     let shortcuts = ShortcutsRunner()
+    let themeColors = ThemeColors()
 }
 
 extension View {
@@ -32,5 +33,6 @@ extension View {
             .environment(services.focus)
             .environment(services.habits)
             .environment(services.shortcuts)
+            .environment(services.themeColors)
     }
 }

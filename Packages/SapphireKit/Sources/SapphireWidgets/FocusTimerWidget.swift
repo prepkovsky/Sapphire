@@ -168,6 +168,7 @@ public struct FocusTimerWidget: SapphireWidget {
     public static let kind = "focusTimer"
     public static let displayName = "Focus Timer"
     public static let symbol = "timer"
+    public static let color = Color.indigo
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time

@@ -9,6 +9,7 @@ struct SapphireApp: App {
     @State private var lockScreenTest: LockScreenTest
     @State private var nowPlayingTest = NowPlayingTest()
     @State private var desktopTest = DesktopTest()
+    @State private var editorSnapshot: EditorSnapshot
     #endif
 
     init() {
@@ -18,6 +19,7 @@ struct SapphireApp: App {
         _services = State(initialValue: services)
         #if DEBUG
         _lockScreenTest = State(initialValue: LockScreenTest(lockState: services.lockState))
+        _editorSnapshot = State(initialValue: EditorSnapshot(editor: services.editor, layouts: services.layouts))
         #endif
     }
 

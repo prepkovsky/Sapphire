@@ -5,12 +5,15 @@ import CoreGraphics
 /// or password field.
 ///
 /// The screen comes in as a `LayoutSpace` rather than being stored, since one layout is shown on every display.
-public struct SurfaceLayout: Hashable, Codable, Sendable {
+public struct SurfaceLayout: Hashable, Sendable {
     public private(set) var widgets: [WidgetInstance]
+    /// The look the widgets share, unless one has its own.
+    public var theme: Theme
 
     /// Takes the widgets as they are. Call `normalized(in:)` before showing them.
-    public init(widgets: [WidgetInstance] = []) {
+    public init(widgets: [WidgetInstance] = [], theme: Theme = .standard) {
         self.widgets = widgets
+        self.theme = theme
     }
 
     /// Whether `frame` is a place a widget may go. `ignoring` leaves a widget out, so it can be tested against its
@@ -165,40 +168,50 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
         widgets[index].variants[widgets[index].size] = variant
     }
 
-    /// `nil` goes back to the standard background.
+    /// The widget's own background. `nil` goes back to the theme's.
     public mutating func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID) {
         guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
         widgets[index].background = background
     }
 
-    public mutating func setMonochrome(_ isMonochrome: Bool, for id: WidgetInstance.ID) {
+    /// `nil` goes back to the theme's.
+    public mutating func setMonochrome(_ isMonochrome: Bool?, for id: WidgetInstance.ID) {
         guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
         widgets[index].isMonochrome = isMonochrome
     }
 
-    /// For every widget at once.
-    public mutating func setMonochrome(_ isMonochrome: Bool) {
-        for index in widgets.indices { widgets[index].isMonochrome = isMonochrome }
-    }
-
-    /// Makes the same change to every widget's background, so changing the style keeps each widget's tint. One that
-    /// ends up standard is stored as `nil`.
-    public mutating func updateBackgrounds(_ change: (inout WidgetBackground) -> Void) {
-        for index in widgets.indices {
-            var background = widgets[index].background ?? .standard
-            change(&background)
-            widgets[index].background = background == .standard ? nil : background
-        }
-    }
-
-    public mutating func setFont(_ font: WidgetFont, for id: WidgetInstance.ID) {
+    /// `nil` goes back to the theme's.
+    public mutating func setFont(_ font: WidgetFont?, for id: WidgetInstance.ID) {
         guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
         widgets[index].font = font
     }
 
-    /// For every widget at once.
-    public mutating func setFont(_ font: WidgetFont) {
-        for index in widgets.indices { widgets[index].font = font }
+    /// Every widget takes the theme's background, font and monochrome again.
+    public mutating func useThemeForAllWidgets() {
+        for index in widgets.indices {
+            widgets[index].background = nil
+            widgets[index].font = nil
+            widgets[index].isMonochrome = nil
+        }
+    }
+
+    /// Before themes (layouts version 2), a look for all widgets was set on each of them. What they all share
+    /// becomes the theme, so they keep their look and changing the theme changes them all. What they don't share
+    /// stays with each widget, over a standard theme, which draws like the standard look they had.
+    mutating func moveSharedAppearanceIntoTheme() {
+        guard let first = widgets.first else { return }
+        if widgets.allSatisfy({ $0.background == first.background }) {
+            theme.background = first.background ?? .standard
+            for index in widgets.indices { widgets[index].background = nil }
+        }
+        if widgets.allSatisfy({ ($0.font ?? .standard) == (first.font ?? .standard) }) {
+            theme.font = first.font ?? .standard
+            for index in widgets.indices { widgets[index].font = nil }
+        }
+        if widgets.allSatisfy({ ($0.isMonochrome ?? false) == (first.isMonochrome ?? false) }) {
+            theme.isMonochrome = first.isMonochrome ?? false
+            for index in widgets.indices { widgets[index].isMonochrome = nil }
+        }
     }
 
     public mutating func remove(_ id: WidgetInstance.ID) {
@@ -209,7 +222,7 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
     /// to `nudgeDistance` points to the nearest place it fits, or left out. For a file edited by hand, or a display
     /// of another size than the one the layout was made on.
     public func normalized(in space: LayoutSpace, nudgeDistance: CGFloat = 0) -> SurfaceLayout {
-        var layout = SurfaceLayout()
+        var layout = SurfaceLayout(theme: theme)
         for var widget in widgets {
             if nudgeDistance > 0,
                let center = layout.nearestFreeCenter(for: widget.size, near: widget.center, in: space, within: nudgeDistance) {
@@ -234,5 +247,24 @@ public struct SurfaceLayout: Hashable, Codable, Sendable {
         let below = stride(from: value, through: range.lowerBound, by: -step)
         let above = stride(from: value + step, through: range.upperBound, by: step)
         return Array(below) + Array(above)
+    }
+}
+
+extension SurfaceLayout: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case widgets, theme
+    }
+
+    /// Layouts from before themes have none, and take the standard one.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        widgets = try container.decode([WidgetInstance].self, forKey: .widgets)
+        theme = try container.decodeIfPresent(Theme.self, forKey: .theme) ?? .standard
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(widgets, forKey: .widgets)
+        try container.encode(theme, forKey: .theme)
     }
 }

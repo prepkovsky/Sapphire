@@ -38,6 +38,7 @@ public struct WeatherWidget: SapphireWidget {
     public static let kind = "weather"
     public static let displayName = "Weather"
     public static let symbol = "cloud.sun.fill"
+    public static let color = Color.cyan
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance

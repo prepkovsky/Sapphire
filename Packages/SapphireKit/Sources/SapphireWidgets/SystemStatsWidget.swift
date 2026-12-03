@@ -88,6 +88,7 @@ public struct SystemStatsWidget: SapphireWidget {
     public static let kind = "system"
     public static let displayName = "System"
     public static let symbol = "gauge.with.dots.needle.33percent"
+    public static let color = Color.blue
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.mac

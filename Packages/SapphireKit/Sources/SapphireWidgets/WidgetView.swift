@@ -1,16 +1,16 @@
 import AppKit
+import NowPlayingKit
 import SapphireCore
 import SwiftUI
 
-/// A placed widget, drawn on its background: frosted glass unless the user picked another. Hosts put one of these in
-/// each widget's window.
+/// A placed widget, drawn as its surface's theme says, with whatever the widget sets for itself. Hosts put one of
+/// these in each widget's window.
 ///
-/// Widgets read shared services from the environment, so the host has to provide a `NowPlayingState` and a
-/// `BatteryState`. They draw in `Color.primary`, which is white, or black on a light background.
+/// Widgets read shared services from the environment, so the host has to provide them all, `ThemeColors` among them.
+/// They draw in `Color.primary`, which is white, or black on a light background.
 public struct WidgetView: View {
-    public static let cornerRadius: CGFloat = 24
-
     let widget: WidgetInstance
+    let theme: Theme
     let surface: Surface
     let isPreview: Bool
     /// Fades a widget that has hidden itself rather than removing it, so it can still be arranged.
@@ -20,13 +20,16 @@ public struct WidgetView: View {
     /// Set by the widget when it has nothing to show and was asked to disappear then.
     @State private var hidesItself = false
     @State private var appearedAt: Date?
+    @Environment(ThemeColors.self) private var themeColors
+    @Environment(NowPlayingState.self) private var nowPlaying
 
     /// Previews, which are scaled down, draw their background without blurring what's behind the window: the blur
     /// is an AppKit view, which doesn't scale with the SwiftUI around it. They also fade a widget that has hidden
     /// itself, rather than leave a gap, so it can still be arranged; `fadesWhenHidden` does that on a real surface.
-    public init(widget: WidgetInstance, surface: Surface, isPreview: Bool = false, fadesWhenHidden: Bool? = nil,
+    public init(widget: WidgetInstance, theme: Theme, surface: Surface, isPreview: Bool = false, fadesWhenHidden: Bool? = nil,
                 onHiddenChange: (@MainActor (Bool) -> Void)? = nil) {
         self.widget = widget
+        self.theme = theme
         self.surface = surface
         self.isPreview = isPreview
         self.fadesWhenHidden = fadesWhenHidden ?? isPreview
@@ -53,12 +56,29 @@ public struct WidgetView: View {
                 }
             }
             .allowsHitTesting(!hidesItself)
+            .modifier(TintSourceUse(source: appearance.background.hasColor ? appearance.background.tintSource : nil))
     }
 
-    private var background: WidgetBackground { (widget.background ?? .standard).drawn(monochrome: widget.isMonochrome) }
+    private var appearance: WidgetAppearance { theme.appearance(of: widget) }
+
+    /// As drawn, with a tint taken from the wallpaper or what's playing. Read only for such a tint, so other widgets
+    /// aren't redrawn with each song.
+    private var background: WidgetBackground {
+        let background = appearance.background
+        switch background.tintSource {
+        case .custom:
+            return background
+        case .wallpaper:
+            return background.withTintColor(wallpaper: themeColors.wallpaper, artwork: nil)
+        case .artwork:
+            return background.withTintColor(wallpaper: themeColors.wallpaper, artwork: themeColors.color(ofArtwork: nowPlaying.artwork))
+        }
+    }
 
     private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let appearance = appearance
+        let background = background
+        let shape = RoundedRectangle(cornerRadius: appearance.cornerRadius, style: .continuous)
         return Group {
             if let kind = WidgetCatalog.kind(widget.kind) {
                 kind.makeView(options: widget.options,
@@ -73,14 +93,18 @@ public struct WidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Widgets give their accents the text's colour themselves; this turns the rest, such as artwork, grey.
-        .grayscale(widget.isMonochrome ? 1 : 0)
-        .environment(\.isWidgetMonochrome, widget.isMonochrome)
+        .grayscale(appearance.isMonochrome ? 1 : 0)
+        .environment(\.isWidgetMonochrome, appearance.isMonochrome)
         // Reaches text whose font leaves the design open; `widgetFont` takes it for text that sets its own.
-        .fontDesign(widget.font.design)
-        .environment(\.widgetFontDesign, widget.font.design)
+        .fontDesign(appearance.font.design)
+        .environment(\.widgetFontDesign, appearance.font.design)
         // With no card behind it, a shadow keeps the content readable over any wallpaper.
         .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
-        .background { CardBackground(background: background, isPreview: isPreview) }
+        .background {
+            CardBackground(background: background, cornerRadius: appearance.cornerRadius, isPreview: isPreview)
+                // A new song's colour fades in rather than flashing.
+                .animation(.easeInOut(duration: 0.8), value: background.tint)
+        }
         .clipShape(shape)
         .overlay {
             if background.isNeutralGlass {
@@ -91,21 +115,21 @@ public struct WidgetView: View {
                 shape.strokeBorder(.white.opacity(edge))
             }
         }
-        // Neutral glass sits on a soft shadow. A window's edge would cut a drawn shadow off, so on the lock screen
-        // and the desktop the window casts it instead (see `castsWindowShadow`).
-        .shadow(color: .black.opacity(isPreview && background.isNeutralGlass ? 0.25 : 0), radius: 14, y: 14)
+        // A window's edge would cut a drawn shadow off, so on the lock screen and the desktop the window casts it
+        // instead (see `castsWindowShadow`).
+        .shadow(color: .black.opacity(isPreview && appearance.castsShadow ? 0.25 : 0), radius: 14, y: 14)
         .background {
-            if !isPreview, background.isNeutralGlass { WindowShadowRefresher(isHidden: hidesItself) }
+            if !isPreview, appearance.castsShadow { WindowShadowRefresher(isHidden: hidesItself) }
         }
         .foregroundStyle(Color.primary)
         .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
         .environment(\.isWidgetPreview, isPreview)
     }
 
-    /// Whether a widget's window should cast a shadow: under neutral glass, which the card can't draw itself
-    /// without the window's edge cutting it off.
-    public static func castsWindowShadow(_ widget: WidgetInstance) -> Bool {
-        (widget.background ?? .standard).drawn(monochrome: widget.isMonochrome).isNeutralGlass
+    /// Whether a widget's window should cast a shadow, which the card can't draw itself without the window's edge
+    /// cutting it off: under neutral glass, or when the theme gives cards one.
+    public static func castsWindowShadow(_ widget: WidgetInstance, theme: Theme) -> Bool {
+        theme.appearance(of: widget).castsShadow
     }
 
     /// A faint rim around the card; brighter on glass, which has no colour of its own to show its edge.
@@ -122,6 +146,7 @@ public struct WidgetView: View {
 /// glass (see `WidgetBackground.drawn(monochrome:)`).
 struct CardBackground: View {
     let background: WidgetBackground
+    let cornerRadius: Double
     let isPreview: Bool
 
     var body: some View {
@@ -160,7 +185,7 @@ struct CardBackground: View {
             }
         case .glass, .clear:
             if !isPreview, #available(macOS 26, *) {
-                LiquidGlassBackground(isClear: background.style == .clear, tint: tint.map(NSColor.init))
+                LiquidGlassBackground(isClear: background.style == .clear, cornerRadius: cornerRadius, tint: tint.map(NSColor.init))
             } else {
                 // Before Liquid Glass: a lighter blur, letting more of what's behind show through.
                 ZStack {
@@ -308,16 +333,17 @@ private struct WindowShadowRefresher: NSViewRepresentable {
 @available(macOS 26, *)
 struct LiquidGlassBackground: NSViewRepresentable {
     let isClear: Bool
+    let cornerRadius: Double
     let tint: NSColor?
 
     func makeNSView(context: Context) -> NSGlassEffectView {
         let view = NSGlassEffectView()
-        view.cornerRadius = WidgetView.cornerRadius
         updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: NSGlassEffectView, context: Context) {
+        view.cornerRadius = cornerRadius
         view.style = isClear ? .clear : .regular
         view.tintColor = tint
     }

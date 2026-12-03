@@ -42,6 +42,7 @@ final class DesktopHost {
     private struct Entry {
         let panel: WidgetPanel
         let widget: WidgetInstance
+        let theme: Theme
         let screen: NSScreen
     }
 
@@ -71,18 +72,19 @@ final class DesktopHost {
         guard isShowing else { return }
         var unused = entries
         var updated: [Entry] = []
+        let theme = layouts.document.desktop.theme
         for (widget, screen, windowFrame) in plan() {
             if let index = unused.firstIndex(where: { $0.widget.id == widget.id && $0.screen == screen }) {
                 let entry = unused.remove(at: index)
                 if entry.panel.frame != windowFrame { entry.panel.setFrame(windowFrame, display: true) }
-                if entry.widget.withCenter(.zero) != widget.withCenter(.zero) {
-                    entry.panel.setContent(content(for: widget, in: entry.panel))
-                    entry.panel.hasShadow = WidgetView.castsWindowShadow(widget)
+                if entry.widget.withCenter(.zero) != widget.withCenter(.zero) || entry.theme != theme {
+                    entry.panel.setContent(content(for: widget, theme: theme, in: entry.panel))
+                    entry.panel.hasShadow = WidgetView.castsWindowShadow(widget, theme: theme)
                 }
-                updated.append(Entry(panel: entry.panel, widget: widget, screen: screen))
+                updated.append(Entry(panel: entry.panel, widget: widget, theme: theme, screen: screen))
                 continue
             }
-            updated.append(makeEntry(widget, on: screen, frame: windowFrame))
+            updated.append(makeEntry(widget, theme: theme, on: screen, frame: windowFrame))
         }
         unused.forEach { $0.panel.close() }
         entries = updated
@@ -102,22 +104,22 @@ final class DesktopHost {
         }
     }
 
-    private func content(for widget: WidgetInstance, in panel: WidgetPanel?) -> some View {
+    private func content(for widget: WidgetInstance, theme: Theme, in panel: WidgetPanel?) -> some View {
         let reference = PanelReference()
         reference.panel = panel
-        return WidgetView(widget: widget, surface: .desktop, onHiddenChange: reference.widgetHidden)
+        return WidgetView(widget: widget, theme: theme, surface: .desktop, onHiddenChange: reference.widgetHidden)
             .widgetServices(widgets)
     }
 
-    private func makeEntry(_ widget: WidgetInstance, on screen: NSScreen, frame: CGRect) -> Entry {
+    private func makeEntry(_ widget: WidgetInstance, theme: Theme, on screen: NSScreen, frame: CGRect) -> Entry {
         let panel = WidgetPanel(frame: frame, content: EmptyView())
-        panel.setContent(content(for: widget, in: panel))
-        panel.hasShadow = WidgetView.castsWindowShadow(widget)
+        panel.setContent(content(for: widget, theme: theme, in: panel))
+        panel.hasShadow = WidgetView.castsWindowShadow(widget, theme: theme)
         panel.level = Self.windowLevel
         // On every Space, and left in place by Mission Control and Show Desktop.
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.orderFrontRegardless()
-        return Entry(panel: panel, widget: widget, screen: screen)
+        return Entry(panel: panel, widget: widget, theme: theme, screen: screen)
     }
 
     private func observeScreenChanges() {

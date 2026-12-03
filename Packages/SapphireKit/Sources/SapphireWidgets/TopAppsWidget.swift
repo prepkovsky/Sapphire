@@ -199,6 +199,7 @@ public struct TopAppsWidget: SapphireWidget {
     public static let kind = "topApps"
     public static let displayName = "Top Apps"
     public static let symbol = "list.number"
+    public static let color = Color.indigo
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.mac

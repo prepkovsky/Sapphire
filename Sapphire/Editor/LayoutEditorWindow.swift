@@ -15,12 +15,14 @@ final class LayoutEditorWindow {
     @ObservationIgnored private let widgets: WidgetServices
     @ObservationIgnored private let lockScreen: LockScreenHost
     @ObservationIgnored private let desktop: DesktopHost
+    @ObservationIgnored private let themes: ThemeLibrary
 
-    init(layouts: LayoutModel, widgets: WidgetServices, lockScreen: LockScreenHost, desktop: DesktopHost) {
+    init(layouts: LayoutModel, widgets: WidgetServices, lockScreen: LockScreenHost, desktop: DesktopHost, themes: ThemeLibrary) {
         self.layouts = layouts
         self.widgets = widgets
         self.lockScreen = lockScreen
         self.desktop = desktop
+        self.themes = themes
     }
 
     func show() {
@@ -38,11 +40,7 @@ final class LayoutEditorWindow {
         window.isReleasedWhenClosed = false
         window.toolbarStyle = .unified
         window.contentMinSize = NSSize(width: 960, height: 560)
-        let hostingView = NSHostingView(rootView: EditorView()
-            .environment(layouts)
-            .widgetServices(widgets)
-            .environment(lockScreen)
-            .environment(desktop))
+        let hostingView = NSHostingView(rootView: content())
         // Lets SwiftUI put the sidebar and inspector buttons in the window's toolbar.
         hostingView.sceneBridgingOptions = [.toolbars, .title]
         window.contentView = hostingView
@@ -53,6 +51,17 @@ final class LayoutEditorWindow {
         }
         self.window = window
         return window
+    }
+
+    /// The editor with everything it reads from the environment. `style` sets how much it shows instead of the
+    /// style picked in its toolbar.
+    func content(editor: EditorModel = EditorModel(), style: EditorStyle? = nil) -> some View {
+        EditorView(editor: editor, style: style)
+            .environment(layouts)
+            .widgetServices(widgets)
+            .environment(lockScreen)
+            .environment(desktop)
+            .environment(themes)
     }
 
     private func windowClosed() {

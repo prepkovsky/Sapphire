@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import SapphireCore
 import SwiftUI
@@ -65,6 +66,9 @@ final class DesktopWallpaper {
     static let shared = DesktopWallpaper()
 
     private(set) var image: NSImage?
+    /// The wallpaper blurred, tiny: it's drawn scaled up behind the maximal editor, which costs nothing like a blur
+    /// filter over the whole window would.
+    private(set) var blurred: NSImage?
     @ObservationIgnored private var loadedURL: URL?
 
     func load() async {
@@ -72,8 +76,31 @@ final class DesktopWallpaper {
               url != loadedURL
         else { return }
         loadedURL = url
-        let thumbnail = await Task.detached(priority: .utility) { Self.thumbnail(of: url) }.value
+        let (thumbnail, blurred) = await Task.detached(priority: .utility) {
+            let thumbnail = Self.thumbnail(of: url)
+            return (thumbnail, thumbnail.flatMap(Self.blurred))
+        }.value
         image = thumbnail.map { NSImage(cgImage: $0, size: .zero) }
+        self.blurred = blurred.map { NSImage(cgImage: $0, size: .zero) }
+    }
+
+    /// 64 pixels across, blurred and a little more colourful, for glowing behind things.
+    private nonisolated static func blurred(_ image: CGImage) -> CGImage? {
+        let width = 64
+        let height = max(1, Int((Double(width) * Double(image.height) / Double(max(image.width, 1))).rounded()))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let small = context.makeImage() else { return nil }
+        let output = CIImage(cgImage: small)
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: 2.5)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.3])
+        return CIContext(options: [.cacheIntermediates: false])
+            .createCGImage(output, from: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8, colorSpace: space)
     }
 
     /// A wallpaper that macOS makes on the fly, such as one from Photos, may have no picture to read.

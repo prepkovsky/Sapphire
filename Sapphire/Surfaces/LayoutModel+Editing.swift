@@ -41,8 +41,7 @@ extension LayoutModel {
         update(surface) { layout in
             for size in sizes {
                 guard let center = place(layout, size) else { continue }
-                var widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
-                widget.takeSharedAppearance(from: layout.widgets)
+                let widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
                 if layout.add(widget, in: space) {
                     added = widget
                     return true
@@ -118,48 +117,42 @@ extension LayoutModel {
         }
     }
 
-    func setMonochrome(_ isMonochrome: Bool, for id: WidgetInstance.ID, on surface: Surface) {
+    /// `nil` goes back to the theme's.
+    func setMonochrome(_ isMonochrome: Bool?, for id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
             layout.setMonochrome(isMonochrome, for: id)
             return true
         }
     }
 
-    /// For every widget on the surface at once.
-    func setMonochrome(_ isMonochrome: Bool, on surface: Surface) {
-        update(surface) { layout in
-            layout.setMonochrome(isMonochrome)
-            return true
-        }
-    }
-
-    /// The same change to every widget's background on the surface.
-    func updateBackgrounds(on surface: Surface, _ change: (inout WidgetBackground) -> Void) {
-        update(surface) { layout in
-            layout.updateBackgrounds(change)
-            return true
-        }
-    }
-
-    func setFont(_ font: WidgetFont, for id: WidgetInstance.ID, on surface: Surface) {
+    /// `nil` goes back to the theme's.
+    func setFont(_ font: WidgetFont?, for id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
             layout.setFont(font, for: id)
             return true
         }
     }
 
-    /// For every widget on the surface at once.
-    func setFont(_ font: WidgetFont, on surface: Surface) {
+    /// `nil` goes back to the theme's.
+    func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
-            layout.setFont(font)
+            layout.setBackground(background, for: id)
             return true
         }
     }
 
-    /// `nil` goes back to the standard background.
-    func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID, on surface: Surface) {
+    /// Changes the surface's theme, which every widget follows unless it has its own look.
+    func updateTheme(on surface: Surface, _ change: (inout Theme) -> Void) {
         update(surface) { layout in
-            layout.setBackground(background == .standard ? nil : background, for: id)
+            change(&layout.theme)
+            return true
+        }
+    }
+
+    /// Every widget on the surface takes the theme's background, font and monochrome again.
+    func useThemeForAllWidgets(on surface: Surface) {
+        update(surface) { layout in
+            layout.useThemeForAllWidgets()
             return true
         }
     }

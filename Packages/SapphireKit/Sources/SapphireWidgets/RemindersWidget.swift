@@ -307,6 +307,7 @@ public struct RemindersWidget: SapphireWidget {
     public static let kind = "reminders"
     public static let displayName = "Reminders"
     public static let symbol = "checklist"
+    public static let color = Color.orange
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance

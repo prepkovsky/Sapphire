@@ -30,6 +30,8 @@ final class LockScreenHost {
     @ObservationIgnored private var panels: [WidgetPanel] = []
     /// What each panel shows, and on which screen.
     @ObservationIgnored private var entries: [Entry] = []
+    /// The theme the panels were drawn in.
+    @ObservationIgnored private var shownTheme: Theme?
     /// One per screen while arranging, under the widgets.
     @ObservationIgnored private var overlays: [(panel: WidgetPanel, screen: NSScreen, model: ArrangeOverlayModel)] = []
     /// The widget being dragged while arranging: where the pointer and its window were when the drag began.
@@ -66,7 +68,8 @@ final class LockScreenHost {
     func layoutChanged() {
         guard !panels.isEmpty else { return }
         let plan = plan()
-        let samePanels = plan.count == entries.count && zip(plan, entries).allSatisfy { planned, entry in
+        let samePanels = shownTheme == layouts.document.lockScreen.theme
+            && plan.count == entries.count && zip(plan, entries).allSatisfy { planned, entry in
             planned.screen == entry.screen && planned.widget.withCenter(.zero) == entry.widget.withCenter(.zero)
         }
         guard samePanels else {
@@ -120,9 +123,11 @@ final class LockScreenHost {
     private func show(reason: String) {
         hide()
         guard let space = prepareSpace() else { return }
+        let theme = layouts.document.lockScreen.theme
+        shownTheme = theme
         if isArranging {
             for screen in NSScreen.screens {
-                let model = ArrangeOverlayModel(space: screen.layoutSpace(for: .lockScreen))
+                let model = ArrangeOverlayModel(space: screen.layoutSpace(for: .lockScreen), cornerRadius: theme.cornerRadius)
                 let panel = WidgetPanel(frame: screen.frame, content: ArrangeOverlayView(model: model))
                 // Clicks go straight through to the lock screen, so the login works as usual.
                 panel.ignoresMouseEvents = true
@@ -134,13 +139,13 @@ final class LockScreenHost {
             let id = widget.id
             let reference = PanelReference()
             let content: AnyView = isArranging
-                ? AnyView(ArrangeableWidget(widget: widget,
+                ? AnyView(ArrangeableWidget(widget: widget, theme: theme,
                                             onDrag: { [weak self] in self?.dragChanged(id, on: screen) },
                                             onDrop: { [weak self] in self?.dropped(id, on: screen) }))
-                : AnyView(WidgetView(widget: widget, surface: .lockScreen, onHiddenChange: reference.widgetHidden))
+                : AnyView(WidgetView(widget: widget, theme: theme, surface: .lockScreen, onHiddenChange: reference.widgetHidden))
             let panel = WidgetPanel(frame: windowFrame, content: content.widgetServices(widgets))
             reference.panel = panel
-            panel.hasShadow = WidgetView.castsWindowShadow(widget)
+            panel.hasShadow = WidgetView.castsWindowShadow(widget, theme: theme)
             present(panel, in: space)
             panels.append(panel)
             entries.append(Entry(panel: panel, widget: widget, screen: screen))

@@ -8,6 +8,7 @@ struct LayoutPicker: View {
     let widget: WidgetInstance
     let kind: WidgetKind
     let surface: Surface
+    let theme: Theme
 
     var body: some View {
         let picked = kind.variant(of: widget)
@@ -20,9 +21,9 @@ struct LayoutPicker: View {
                     layouts.setVariant(variant.id, for: widget.id, on: surface)
                 } label: {
                     VStack(spacing: 6) {
-                        WidgetThumbnail(widget: widget.withVariant(variant.id), surface: surface, naturalSize: size)
+                        WidgetThumbnail(widget: widget.withVariant(variant.id), theme: theme, surface: surface, naturalSize: size)
                             .padding(6)
-                            .background(LockScreenBackdrop.wallpaper, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background { WallpaperView().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) }
                             .overlay {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .strokeBorder(isPicked ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: isPicked ? 2.5 : 1)
@@ -45,12 +46,13 @@ struct LayoutPicker: View {
 /// A widget drawn at its real size, then scaled down to the width it's given.
 struct WidgetThumbnail: View {
     let widget: WidgetInstance
+    let theme: Theme
     let surface: Surface
     let naturalSize: CGSize
 
     var body: some View {
         GeometryReader { proxy in
-            WidgetView(widget: widget, surface: surface, isPreview: true)
+            WidgetView(widget: widget, theme: theme, surface: surface, isPreview: true)
                 .frame(width: naturalSize.width, height: naturalSize.height)
                 .scaleEffect(proxy.size.width / max(naturalSize.width, 1), anchor: .topLeading)
         }
@@ -60,127 +62,80 @@ struct WidgetThumbnail: View {
     }
 }
 
-/// The background's style and colour.
-struct BackgroundControls: View {
-    @Environment(LayoutModel.self) private var layouts
-    let widget: WidgetInstance
-    let surface: Surface
-
-    /// What a tint starts as when it's turned on: a soft blue.
-    static let starterTint = RGBAColor(red: 0.25, green: 0.45, blue: 1, opacity: 0.35)
-
-    private var background: WidgetBackground { widget.background ?? .standard }
+/// A background's style and colour: the theme's, or a widget's own. Colours can't be changed while the widget is
+/// monochrome, which draws neutral glass instead; they're kept for when it's in colour again.
+struct BackgroundEditor: View {
+    let background: WidgetBackground
+    var colorsDisabled = false
+    let change: (WidgetBackground) -> Void
 
     var body: some View {
         Picker("Style", selection: Binding { background.style } set: { style in
-            change { $0.style = style }
+            edit { $0.style = style }
         }) {
             ForEach(WidgetBackground.Style.allCases, id: \.self) { style in
                 Text(style.displayName).tag(style)
             }
         }
-        // A monochrome widget has a dark tint of its own, so its colours can't be changed; they're kept for later.
         Group {
             switch background.style {
-            case .solid:
-                ColorPicker("Color", selection: colorBinding(default: WidgetBackground.defaultSolidColor), supportsOpacity: true)
             case .none:
                 EmptyView()
+            case .solid:
+                sourcePicker
+                color(default: WidgetBackground.defaultSolidColor)
             default:
                 Toggle("Tint", isOn: Binding { background.tint != nil } set: { isOn in
-                    change { $0.tint = isOn ? Self.starterTint : nil }
+                    edit {
+                        $0.tint = isOn ? WidgetBackground.starterTint : nil
+                        if !isOn { $0.tintSource = .custom }
+                    }
                 })
                 if background.tint != nil {
-                    ColorPicker("Tint color", selection: colorBinding(default: Self.starterTint), supportsOpacity: true)
+                    sourcePicker
+                    color(default: WidgetBackground.starterTint)
                 }
             }
         }
-        .disabled(widget.isMonochrome)
-        if widget.background != nil {
-            Button("Use Standard Background") {
-                layouts.setBackground(nil, for: widget.id, on: surface)
+        .disabled(colorsDisabled)
+    }
+
+    private var sourcePicker: some View {
+        Picker("Color from", selection: Binding { background.tintSource } set: { source in
+            edit { $0.tintSource = source }
+        }) {
+            ForEach(WidgetBackground.TintSource.allCases, id: \.self) { source in
+                Text(source.displayName).tag(source)
             }
         }
     }
 
-    private func colorBinding(default fallback: RGBAColor) -> Binding<Color> {
-        Binding {
-            Color(background.tint ?? fallback)
-        } set: { color in
-            guard let tint = RGBAColor(color) else { return }
-            change { $0.tint = tint }
+    /// The colour itself, or for one taken from the wallpaper or artwork, how strong it is.
+    @ViewBuilder
+    private func color(default fallback: RGBAColor) -> some View {
+        if background.tintSource == .custom {
+            ColorPicker(background.style == .solid ? "Color" : "Tint color", selection: Binding {
+                Color(background.tint ?? fallback)
+            } set: { color in
+                guard let tint = RGBAColor(color) else { return }
+                edit { $0.tint = tint }
+            }, supportsOpacity: true)
+        } else {
+            LabeledContent("Strength") {
+                Slider(value: Binding {
+                    (background.tint ?? fallback).opacity
+                } set: { opacity in
+                    edit { $0.tint = RGBAColor(red: ($0.tint ?? fallback).red, green: ($0.tint ?? fallback).green,
+                                               blue: ($0.tint ?? fallback).blue, opacity: opacity) }
+                }, in: 0.1...1)
+            }
         }
     }
 
-    private func change(_ edit: (inout WidgetBackground) -> Void) {
+    private func edit(_ edit: (inout WidgetBackground) -> Void) {
         var background = background
         edit(&background)
-        layouts.setBackground(background, for: widget.id, on: surface)
-    }
-}
-
-/// One background for every widget on the surface. Each control shows what the widgets share, and a change goes to
-/// all of them; changing the style keeps each widget's tint.
-struct SurfaceBackgroundControls: View {
-    @Environment(LayoutModel.self) private var layouts
-    let surface: Surface
-
-    private var widgets: [WidgetInstance] { layouts.document[surface].widgets }
-    private var backgrounds: [WidgetBackground] { widgets.map { $0.background ?? .standard } }
-
-    /// The value every widget has, or `nil` if they differ.
-    private func shared<Value: Equatable>(_ value: (WidgetBackground) -> Value) -> Value? {
-        guard let first = backgrounds.first.map(value), backgrounds.allSatisfy({ value($0) == first }) else { return nil }
-        return first
-    }
-
-    var body: some View {
-        let style = shared(\.style)
-        Picker("Style", selection: Binding<WidgetBackground.Style?> { style } set: { picked in
-            guard let picked else { return }
-            layouts.updateBackgrounds(on: surface) { $0.style = picked }
-        }) {
-            if style == nil {
-                Text("Mixed").tag(Optional<WidgetBackground.Style>.none)
-            }
-            ForEach(WidgetBackground.Style.allCases, id: \.self) { style in
-                Text(style.displayName).tag(Optional(style))
-            }
-        }
-        Group {
-            // Mixed styles get the tint, which a solid widget takes as its colour.
-            switch style {
-            case .some(.solid):
-                ColorPicker("Color", selection: colorBinding(default: WidgetBackground.defaultSolidColor), supportsOpacity: true)
-            case .some(.none):
-                EmptyView()
-            default:
-                Toggle("Tint", isOn: Binding { backgrounds.allSatisfy { $0.tint != nil } } set: { isOn in
-                    layouts.updateBackgrounds(on: surface) { $0.tint = isOn ? BackgroundControls.starterTint : nil }
-                })
-                if backgrounds.contains(where: { $0.tint != nil }) {
-                    ColorPicker("Tint color", selection: colorBinding(default: BackgroundControls.starterTint), supportsOpacity: true)
-                }
-            }
-        }
-        // Monochrome widgets draw neutral glass, so colours would change nothing that shows.
-        .disabled(widgets.allSatisfy(\.isMonochrome))
-        if widgets.contains(where: { $0.background != nil }) {
-            Button("Use Standard Background for All") {
-                layouts.updateBackgrounds(on: surface) { $0 = .standard }
-            }
-        }
-    }
-
-    /// Shows the tint they share, or the first one there is; a new colour goes to every widget.
-    private func colorBinding(default fallback: RGBAColor) -> Binding<Color> {
-        Binding {
-            let tint: RGBAColor? = shared(\.tint) ?? backgrounds.lazy.compactMap(\.tint).first
-            return Color(tint ?? fallback)
-        } set: { color in
-            guard let tint = RGBAColor(color) else { return }
-            layouts.updateBackgrounds(on: surface) { $0.tint = tint }
-        }
+        change(background)
     }
 }
 
@@ -249,6 +204,24 @@ extension WidgetBackground.Style {
         case .clear: "See-through glass that barely blurs, like iPhone notifications. Liquid Glass on macOS 26 and later."
         case .solid: "A plain colour. Lower its opacity to let the wallpaper show through."
         case .none: "No card, just the content, with a soft shadow so it reads over any wallpaper."
+        }
+    }
+}
+
+extension WidgetBackground.TintSource {
+    var displayName: String {
+        switch self {
+        case .custom: "Picked Color"
+        case .wallpaper: "Wallpaper"
+        case .artwork: "Album Artwork"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .custom: ""
+        case .wallpaper: " The colour comes from your wallpaper."
+        case .artwork: " The colour comes from the cover of what's playing, and fades to each new song's; with nothing playing, from your wallpaper."
         }
     }
 }

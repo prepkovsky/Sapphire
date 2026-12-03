@@ -97,6 +97,7 @@ public struct SunMoonWidget: SapphireWidget {
     public static let kind = "sunMoon"
     public static let displayName = "Sun & Moon"
     public static let symbol = "sun.horizon.fill"
+    public static let color = Color.yellow
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance

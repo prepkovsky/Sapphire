@@ -24,6 +24,7 @@ public struct WorldClocksWidget: SapphireWidget {
     public static let kind = "worldClocks"
     public static let displayName = "World Clocks"
     public static let symbol = "globe"
+    public static let color = Color.teal
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time
@@ -199,6 +200,7 @@ public struct CountdownWidget: SapphireWidget {
     public static let kind = "countdown"
     public static let displayName = "Countdown"
     public static let symbol = "hourglass"
+    public static let color = Color.yellow
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time
@@ -347,6 +349,7 @@ public struct YearProgressWidget: SapphireWidget {
     public static let kind = "yearProgress"
     public static let displayName = "Year Progress"
     public static let symbol = "chart.bar.fill"
+    public static let color = Color.green
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time

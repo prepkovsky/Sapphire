@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a widget's content sits on.
-public struct WidgetBackground: Hashable, Codable, Sendable {
+public struct WidgetBackground: Hashable, Sendable {
     public enum Style: String, CaseIterable, Sendable {
         /// A strong, dark blur of whatever is behind. The default.
         case frosted
@@ -15,20 +15,28 @@ public struct WidgetBackground: Hashable, Codable, Sendable {
         case none
     }
 
+    /// Where a tint's colour comes from. Its opacity, how strong it is, is always the tint's own.
+    public enum TintSource: String, CaseIterable, Sendable {
+        /// The colour that was picked.
+        case custom
+        /// The main display's wallpaper.
+        case wallpaper
+        /// The cover of what's playing, changing with each song; the wallpaper's while there's none.
+        case artwork
+    }
+
     public var style: Style
     /// Laid over the background, or the colour of a solid one. Its opacity is how strong it is.
     public var tint: RGBAColor?
+    public var tintSource: TintSource
     /// Drawn as neutral glass whatever the style: a light blur under a soft white sheen, a thin white edge and a
     /// drop shadow. Only for drawing a monochrome widget (see `drawn(monochrome:)`); never saved.
     public var isNeutralGlass = false
 
-    private enum CodingKeys: String, CodingKey {
-        case style, tint
-    }
-
-    public init(style: Style = .frosted, tint: RGBAColor? = nil, isNeutralGlass: Bool = false) {
+    public init(style: Style = .frosted, tint: RGBAColor? = nil, tintSource: TintSource = .custom, isNeutralGlass: Bool = false) {
         self.style = style
         self.tint = tint
+        self.tintSource = tintSource
         self.isNeutralGlass = isNeutralGlass
     }
 
@@ -36,6 +44,29 @@ public struct WidgetBackground: Hashable, Codable, Sendable {
 
     /// A solid background without a tint of its own.
     public static let defaultSolidColor = RGBAColor(red: 0.11, green: 0.11, blue: 0.12, opacity: 0.92)
+    /// What a tint starts as when it's turned on: a soft blue.
+    public static let starterTint = RGBAColor(red: 0.25, green: 0.45, blue: 1, opacity: 0.35)
+
+    /// Whether the background has a colour to take from the wallpaper or the artwork: a tint, or a solid colour.
+    public var hasColor: Bool {
+        style == .solid || (style != .none && tint != nil)
+    }
+
+    /// The background with the colour its tint comes from, given the colours found in the wallpaper and the
+    /// artwork; it keeps its opacity. One with nothing found yet keeps the colour that was picked.
+    public func withTintColor(wallpaper: RGBAColor?, artwork: RGBAColor?) -> WidgetBackground {
+        let found: RGBAColor? = switch tintSource {
+        case .custom: nil
+        case .wallpaper: wallpaper
+        case .artwork: artwork ?? wallpaper
+        }
+        guard let found, hasColor else { return self }
+        var background = self
+        let opacity = (tint ?? Self.defaultSolidColor).opacity
+        background.tint = RGBAColor(red: found.red, green: found.green, blue: found.blue, opacity: opacity)
+        background.tintSource = .custom
+        return background
+    }
 
     /// The background as it's drawn. A monochrome widget has neutral glass instead of its own style and tint,
     /// unless it has no background at all. The widget keeps its own, for when monochrome is turned off.
@@ -75,6 +106,28 @@ public struct RGBAColor: Hashable, Codable, Sendable {
 
     private static func clamped(_ value: Double) -> Double {
         value.isFinite ? min(max(value, 0), 1) : 0
+    }
+}
+
+extension WidgetBackground: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case style, tint
+        case tintSource = "tintFrom"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        style = try container.decodeIfPresent(Style.self, forKey: .style) ?? .frosted
+        tint = try container.decodeIfPresent(RGBAColor.self, forKey: .tint)
+        // A source from a newer Sapphire keeps the colour that was picked.
+        tintSource = (try? container.decodeIfPresent(String.self, forKey: .tintSource)).flatMap { $0.flatMap(TintSource.init(rawValue:)) } ?? .custom
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(style, forKey: .style)
+        try container.encodeIfPresent(tint, forKey: .tint)
+        if tintSource != .custom { try container.encode(tintSource.rawValue, forKey: .tintSource) }
     }
 }
 

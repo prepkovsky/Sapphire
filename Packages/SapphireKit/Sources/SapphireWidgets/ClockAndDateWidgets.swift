@@ -14,6 +14,7 @@ public struct ClockWidget: SapphireWidget {
     public static let kind = "clock"
     public static let displayName = "Clock"
     public static let symbol = "clock"
+    public static let color = Color.orange
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time
@@ -146,6 +147,7 @@ public struct DateWidget: SapphireWidget {
     public static let kind = "date"
     public static let displayName = "Date"
     public static let symbol = "calendar"
+    public static let color = Color.red
     public static let sizes: [WidgetSize] = [.small, .medium]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time

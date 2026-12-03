@@ -12,6 +12,7 @@ public struct LyricsWidget: SapphireWidget {
     public static let kind = "lyrics"
     public static let displayName = "Lyrics"
     public static let symbol = "quote.bubble.fill"
+    public static let color = Color.purple
     public static let sizes: [WidgetSize] = [.medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music

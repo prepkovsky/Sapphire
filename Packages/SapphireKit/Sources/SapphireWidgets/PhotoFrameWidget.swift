@@ -111,6 +111,7 @@ public struct PhotoFrameWidget: SapphireWidget {
     public static let kind = "photos"
     public static let displayName = "Photo Frame"
     public static let symbol = "photo.on.rectangle.angled"
+    public static let color = Color.teal
     public static let sizes: [WidgetSize] = [.small, .medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
