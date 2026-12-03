@@ -18,18 +18,28 @@ struct ImportSheet: View {
 
 /// Each surface the setup has, as a map of its widgets, to pick which to use it on, and which of the services its
 /// widgets use online to allow. None are allowed until ticked.
-private struct SetupImport: View {
+struct SetupImport: View {
     @Environment(Sharing.self) private var sharing
     @Environment(ThemeLibrary.self) private var library
     @Environment(\.dismiss) private var dismiss
     let setup: Setup
     let leftOut: Int
+    private let subtitle: String
+    private let symbol: String
+    private let color: Color
+    /// Goes back to where the setup was picked, if anywhere.
+    private let back: (() -> Void)?
     @State private var surfaces: Set<Surface>
     @State private var allowed: Set<OnlineService> = []
 
-    init(setup: Setup, leftOut: Int) {
+    init(setup: Setup, leftOut: Int = 0, subtitle: String = "Sapphire setup", symbol: String = "square.grid.3x3.topleft.filled",
+         color: Color = .indigo, back: (() -> Void)? = nil) {
         self.setup = setup
         self.leftOut = leftOut
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.color = color
+        self.back = back
         _surfaces = State(initialValue: Set(setup.surfaces))
     }
 
@@ -37,7 +47,7 @@ private struct SetupImport: View {
         let services = SetupSharing.onlineServices(in: setup)
         let limited = SetupSharing.limited(setup, to: allowed)
         VStack(alignment: .leading, spacing: 18) {
-            ImportHeader(title: setup.name, subtitle: "Sapphire setup", symbol: "square.grid.3x3.topleft.filled", color: .indigo)
+            ImportHeader(title: setup.name, subtitle: subtitle, symbol: symbol, color: color)
             HStack(alignment: .top, spacing: 16) {
                 ForEach(setup.surfaces, id: \.self) { surface in
                     if let layout = limited.layouts[surface] {
@@ -76,7 +86,7 @@ private struct SetupImport: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("It replaces your widgets and theme where it's used. You can put yours back until Sapphire quits.")
-                Text("Places, notes, lists, photos, habits and shortcuts never come with a setup. Set them in the editor.")
+                Text("Places, notes, lists, photos, habits and shortcuts aren't part of a setup. Set your own in the editor.")
                 if leftOut > 0 {
                     Text(leftOut == 1
                          ? "One widget this version of Sapphire can't show where it was put is left out."
@@ -87,6 +97,11 @@ private struct SetupImport: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
+                if let back {
+                    Button(action: back) {
+                        Label("All Setups", systemImage: "chevron.left")
+                    }
+                }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)

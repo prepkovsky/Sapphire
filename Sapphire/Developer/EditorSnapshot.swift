@@ -2,6 +2,7 @@
 import AppKit
 import OSLog
 import SapphireCore
+import SapphireWidgets
 import SwiftUI
 
 /// Saves the editor as a PNG without showing it, for checking how it looks where a screenshot can't be taken. Post
@@ -21,6 +22,8 @@ final class EditorSnapshot: NSObject {
         var dumpsViews: Bool?
         /// A setup or theme file: draws its import sheet instead of the editor.
         var importing: String?
+        /// Draws the built-in setups instead of the editor, or with a name, that setup as it's picked.
+        var gallery: String?
     }
 
     private static let name = Notification.Name("dev.patrikrepkovsky.sapphire.debug.editorSnapshot")
@@ -63,7 +66,16 @@ final class EditorSnapshot: NSObject {
         window.toolbarStyle = .unified
         window.title = "Sapphire"
         let hostingView: NSView
-        if let importing = request.importing {
+        if let gallery = request.gallery {
+            let view: AnyView = if let item = BuiltInSetup.all.first(where: { $0.setup.name == gallery }) {
+                AnyView(SetupImport(setup: item.setup, subtitle: item.summary, symbol: item.symbol, color: item.color, back: {}))
+            } else {
+                AnyView(SetupGallery())
+            }
+            let sheet = NSHostingView(rootView: editor.withEnvironment(view.background(.background)))
+            window.setContentSize(sheet.fittingSize)
+            hostingView = sheet
+        } else if let importing = request.importing {
             do {
                 let incoming = try Sharing.incoming(from: URL(fileURLWithPath: importing))
                 let sheet = NSHostingView(rootView: editor.withEnvironment(ImportSheet(incoming: incoming, surface: model.surface)

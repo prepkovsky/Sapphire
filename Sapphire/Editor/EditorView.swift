@@ -51,6 +51,7 @@ struct EditorView: View {
     @Environment(Sharing.self) private var sharing
     @State private var editor: EditorModel
     @State private var showsInspector = true
+    @State private var showsSetups = false
     @AppStorage(EditorStyle.key) private var pickedStyle = EditorStyle.standard
     private let styleOverride: EditorStyle?
 
@@ -74,6 +75,14 @@ struct EditorView: View {
                 }
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showsSetups = true
+                } label: {
+                    Label("Setups", systemImage: "square.grid.3x3.topleft.filled")
+                }
+                .help("Start from one of Sapphire's setups")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Import…") {
@@ -116,6 +125,9 @@ struct EditorView: View {
         }
         .environment(\.editorStyle, style)
         .frame(minWidth: 960, minHeight: 560)
+        .sheet(isPresented: $showsSetups) {
+            SetupGallery()
+        }
         .sheet(item: $sharing.incoming, onDismiss: { sharing.presentNext() }) { incoming in
             ImportSheet(incoming: incoming, surface: editor.surface)
         }
