@@ -8,7 +8,7 @@ import SwiftUI
 /// every app window, on every Space (Spike W). Behind the icons, Finder would take every click. The windows never
 /// become key, so typing keeps going to the app in front.
 ///
-/// Nothing is drawn while the Mac is locked or the display is asleep.
+/// Nothing is drawn while the Mac is locked, or while the screen can't be seen (`LockStateMonitor.isScreenVisible`).
 @Observable
 final class DesktopHost {
     var isEnabled = UserDefaults.standard.object(forKey: DesktopHost.enabledKey) as? Bool ?? true {
@@ -22,7 +22,6 @@ final class DesktopHost {
     @ObservationIgnored private var entries: [Entry] = []
     @ObservationIgnored private var isShowing = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var isDisplayAsleep = false
 
     private static let enabledKey = "DesktopWidgets.enabled"
     private static let windowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
@@ -32,11 +31,11 @@ final class DesktopHost {
         self.lockState = lockState
         self.layouts = layouts
         self.widgets = widgets
-        lockState.addHandler { [weak self] _ in self?.refresh() }
+        lockState.addHandler { [weak self] in self?.refresh() }
         layouts.addHandler { [weak self] surface in
             if surface == .desktop { self?.update(reason: "layout changed") }
         }
-        observeSystemEvents()
+        observeScreenChanges()
         refresh()
     }
 
@@ -47,7 +46,7 @@ final class DesktopHost {
     }
 
     private func refresh() {
-        let shows = isEnabled && !lockState.isLocked && !isDisplayAsleep
+        let shows = isEnabled && !lockState.isLocked && lockState.isScreenVisible
         guard shows != isShowing else { return }
         isShowing = shows
         if shows {
@@ -121,20 +120,7 @@ final class DesktopHost {
         return Entry(panel: panel, widget: widget, screen: screen)
     }
 
-    private func observeSystemEvents() {
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.isDisplayAsleep = true
-                self?.refresh()
-            }
-        })
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.isDisplayAsleep = false
-                self?.refresh()
-            }
-        })
+    private func observeScreenChanges() {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.update(reason: "screens changed") }
         })

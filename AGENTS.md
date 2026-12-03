@@ -28,7 +28,7 @@ CI (`.github/workflows/build.yml`) runs the tests and builds Debug and Release o
 ```
 Sapphire/                 App target
 ├── App/                  Entry point, menu bar, AppServices (everything the app runs), WidgetServices (what widgets read from the environment), LaunchAtLogin
-├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor
+├── Surfaces/             Lock-screen and desktop hosting: LockScreenHost (and arranging on the lock screen), DesktopHost, WidgetPanel, LayoutModel, LockStateMonitor (locked, and whether the screen can be seen)
 ├── Editor/               The editor window: surfaces and widget library, canvas (free placement with alignment guides; the arrow keys nudge the selected widget), inspector and each widget's settings (WidgetOptionsSections)
 ├── Settings/             Settings window: General (open at login), lock screen and desktop previews and switches, About
 ├── Developer/            Debug-only test tools (lock screen, now playing and desktop tests); wrapped in #if DEBUG
@@ -55,7 +55,7 @@ docs/                     Developer docs; spike results in docs/spikes.md
 - **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
 - **Some widgets stay off the lock screen.** A widget lists the surfaces it allows (`SapphireWidget.surfaces`); Shortcuts is desktop only, since anyone at the Mac could run them. The editor, `LayoutModel` and `LockScreenHost` all check it. For the same reason, widgets that change the user's own data, such as ticking off a reminder, do it only on the desktop (`WidgetContext.surface`).
 - **Permissions are asked for from the editor only.** Calendars (Up Next) and Reminders are requested by a button in the inspector, never by a widget, which may be on the lock screen. Both need only the `com.apple.security.personal-information.calendars` entitlement, since EventKit keeps them in one database, plus a usage description each. Photos are copied into Sapphire's own folder when chosen, so the Photo Frame never reads the user's folders.
-- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when the display sleeps.
+- **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when nothing can be seen: while the display sleeps, the screen saver runs or another user has the Mac (`LockStateMonitor.isScreenVisible`). A closed `WidgetPanel` drops its views, so what its widget started stops even if something still holds the window.
 
 ## Conventions
 

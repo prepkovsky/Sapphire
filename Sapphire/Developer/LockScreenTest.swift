@@ -29,7 +29,7 @@ final class LockScreenTest {
     init(lockState: LockStateMonitor) {
         self.lockState = lockState
         log.notice("Launched. Screen locked: \(lockState.isLocked, privacy: .public)")
-        lockState.addHandler { [weak self] locked in self?.lockStateChanged(locked) }
+        lockState.addLockHandler { [weak self] locked in self?.lockStateChanged(locked) }
         observeSystemEvents()
         if isEnabled { prepareSpace() }
     }

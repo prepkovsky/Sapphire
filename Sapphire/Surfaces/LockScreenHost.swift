@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// The windows go into a SkyLight space drawn above the lock screen (see `LockScreenSpace`). They never become key,
 /// so the password field keeps the keyboard, and they stay clear of the clock and the login (`LockScreenSafeZones`).
-/// Nothing is drawn while the Mac is unlocked or the display is asleep.
+/// Nothing is drawn while the Mac is unlocked, or while the lock screen can't be seen (`LockStateMonitor.isScreenVisible`).
 @Observable
 final class LockScreenHost {
     var isEnabled = UserDefaults.standard.object(forKey: LockScreenHost.enabledKey) as? Bool ?? true {
@@ -35,7 +35,6 @@ final class LockScreenHost {
     /// The widget being dragged while arranging: where the pointer and its window were when the drag began.
     @ObservationIgnored private var drag: (id: WidgetInstance.ID, screen: NSScreen, mouse: CGPoint, origin: CGPoint)?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var isDisplayAsleep = false
 
     private static let enabledKey = "LockScreenWidgets.enabled"
     /// Where SkyLightWindow puts its windows, known to show above the lock screen.
@@ -46,11 +45,11 @@ final class LockScreenHost {
         self.lockState = lockState
         self.layouts = layouts
         self.widgets = widgets
-        lockState.addHandler { [weak self] _ in self?.refresh() }
+        lockState.addHandler { [weak self] in self?.refresh() }
         layouts.addHandler { [weak self] surface in
             if surface == .lockScreen { self?.layoutChanged() }
         }
-        observeSystemEvents()
+        observeScreenChanges()
         // Ready before the first lock, so the widgets appear without delay.
         if isEnabled { prepareSpace() }
         refresh()
@@ -81,7 +80,7 @@ final class LockScreenHost {
     }
 
     private func refresh() {
-        if isEnabled, lockState.isLocked, !isDisplayAsleep {
+        if isEnabled, lockState.isLocked, lockState.isScreenVisible {
             show(reason: "locked")
         } else {
             hide()
@@ -249,20 +248,7 @@ final class LockScreenHost {
         }
     }
 
-    private func observeSystemEvents() {
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.isDisplayAsleep = true
-                self?.refresh()
-            }
-        })
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.isDisplayAsleep = false
-                self?.refresh()
-            }
-        })
+    private func observeScreenChanges() {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.layoutChanged() }
         })

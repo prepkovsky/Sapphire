@@ -12,7 +12,9 @@ struct SapphireApp: App {
     #endif
 
     init() {
-        let services = AppServices()
+        // This runs before the app's run loop, where nothing autoreleased is ever released. Without a pool of its
+        // own, the widget windows shown at launch would outlive being closed.
+        let services = autoreleasepool { AppServices() }
         _services = State(initialValue: services)
         #if DEBUG
         _lockScreenTest = State(initialValue: LockScreenTest(lockState: services.lockState))

@@ -28,6 +28,13 @@ final class WidgetPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// A closed window's views don't disappear while something still holds the window, so the widget would keep
+    /// what it uses running, such as the now-playing adapter. Taking the views out ends that either way.
+    override func close() {
+        super.close()
+        contentView = nil
+    }
+
     /// Whether the window server is actually drawing the window. On the lock screen, SkyLight's return values can't
     /// tell whether moving a window there worked, so this is the check.
     var isOnScreenNow: Bool {

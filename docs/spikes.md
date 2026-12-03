@@ -18,10 +18,10 @@ Short experiments that prove or rule out the risky parts of Sapphire before anyt
 | Frosted background (behind-window blur) | ✅ reported by eye |
 | A crash while locked leaves the lock screen working | ✅ the panel vanished and unlocking worked |
 | The panel keeps redrawing while locked | ✅ seen in Spike B: lyrics scrolled and the progress bar moved |
-| Display sleep and wake while locked | ⏳ not tested yet |
-| Screen saver | ⏳ not tested yet |
+| Display sleep and wake while locked | ✅ seen in the app's log (2026-12-03): the Mac slept locked for 2 h 20 min; on waking, the widgets were shown within a millisecond of the wake notification and confirmed on screen, and hidden on unlock. 21 display sleeps and wakes in three days, none with a widget missing |
+| Screen saver | ⏳ never ran on the test Mac: three days of logs have 157 locks and no screen saver start, so a plain lock doesn't start it. Since 2026-12-03 both surfaces hide while it runs (`com.apple.screensaver.didstart` / `didstop`), checked by posting those notifications; still to see on a Mac that uses one |
 | Multiple displays | ⏳ needs a second display |
-| Fast user switching | ⏳ not tested yet |
+| Fast user switching | ⏳ the test Mac has one account. Since 2026-12-03 both surfaces hide while another user has the Mac (`NSWorkspace.sessionDidResignActiveNotification`), and the lock state is read again on coming back, in case it changed meanwhile |
 | macOS 14 | ⏳ needs a virtual machine |
 | Signed and notarized build | ⏳ Spike N |
 
