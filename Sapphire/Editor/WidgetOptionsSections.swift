@@ -51,6 +51,8 @@ struct WidgetOptionsSections: View {
             WeatherOptions(options: access(WeatherWidget.self))
         case UpNextWidget.kind:
             UpNextOptions(options: access(UpNextWidget.self))
+        case RemindersWidget.kind:
+            RemindersOptions(options: access(RemindersWidget.self))
         case SunMoonWidget.kind:
             Section {
                 PlacePicker(place: access(SunMoonWidget.self).binding(\.location))
@@ -362,6 +364,58 @@ private struct UpNextOptions: View {
             Text("Calendars")
         } footer: {
             Text("Events from today to a week ahead. They never leave your Mac.")
+        }
+    }
+}
+
+private struct RemindersOptions: View {
+    @Environment(RemindersState.self) private var reminders
+    let options: OptionsAccess<RemindersWidget>
+
+    var body: some View {
+        Section {
+            switch reminders.access {
+            case .notAsked:
+                Button("Allow Access to Reminders…") {
+                    Task { await reminders.requestAccess() }
+                }
+            case .denied:
+                Text("Sapphire isn't allowed to see your reminders.")
+                Button("Open Privacy Settings…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            case .granted:
+                Picker("List", selection: list) {
+                    Text("All Lists").tag(String?.none)
+                    ForEach(reminders.lists) { list in
+                        Text(list.title).tag(Optional(list.id))
+                    }
+                }
+            }
+            Picker("Show", selection: options.binding(\.scope)) {
+                ForEach(ReminderScope.allCases, id: \.self) { scope in
+                    Text(scope.displayName).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("Reminders")
+        } footer: {
+            Text("Reminders that aren't done yet, those due soonest first. Click a reminder's circle on the desktop to complete it; on the lock screen they can't be changed. They never leave your Mac.")
+        }
+        // The lists, for the picker, load while something uses them.
+        .onAppear { reminders.beginUse() }
+        .onDisappear { reminders.endUse() }
+    }
+
+    /// A list that's been deleted shows as All Lists, which is what the widget then shows.
+    private var list: Binding<String?> {
+        Binding {
+            options.value.listID.flatMap { id in reminders.lists.contains { $0.id == id } ? id : nil }
+        } set: { id in
+            options.update { $0.listID = id }
         }
     }
 }

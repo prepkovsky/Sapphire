@@ -1,6 +1,6 @@
 # Sapphire
 
-A free, open-source macOS menu bar app that puts customizable widgets on the lock screen and the desktop. Now Playing came first; the catalog now has 20 widgets in five categories (Music, Time, At a Glance, Your Mac, Personal).
+A free, open-source macOS menu bar app that puts customizable widgets on the lock screen and the desktop. Now Playing came first; the catalog now has 21 widgets in five categories (Music, Time, At a Glance, Your Mac, Personal).
 
 ## Stack
 
@@ -53,8 +53,8 @@ docs/                     Developer docs; spike results in docs/spikes.md
 - **Never link or load `MediaRemoteAdapter.framework` in the app.** It's only embedded, for `/usr/bin/perl` to load: it runs setup code on load and exits its process if MediaRemote is unavailable.
 - **Never get in the way of unlocking.** Lock-screen windows never become key or take focus, never cover the password field, avatar or system clock, and never show alerts or dialogs while the screen is locked.
 - **Privacy on the lock screen.** Every widget respects its `PrivacyLevel`. Personal data (location, calendar names, accounts) is never written into exported themes or setups.
-- **Some widgets stay off the lock screen.** A widget lists the surfaces it allows (`SapphireWidget.surfaces`); Shortcuts is desktop only, since anyone at the Mac could run them. The editor, `LayoutModel` and `LockScreenHost` all check it.
-- **Permissions are asked for from the editor only.** Calendars (Up Next) is requested by a button in the inspector, never by a widget, which may be on the lock screen. Photos are copied into Sapphire's own folder when chosen, so the Photo Frame never reads the user's folders.
+- **Some widgets stay off the lock screen.** A widget lists the surfaces it allows (`SapphireWidget.surfaces`); Shortcuts is desktop only, since anyone at the Mac could run them. The editor, `LayoutModel` and `LockScreenHost` all check it. For the same reason, widgets that change the user's own data, such as ticking off a reminder, do it only on the desktop (`WidgetContext.surface`).
+- **Permissions are asked for from the editor only.** Calendars (Up Next) and Reminders are requested by a button in the inspector, never by a widget, which may be on the lock screen. Both need only the `com.apple.security.personal-information.calendars` entitlement, since EventKit keeps them in one database, plus a usage description each. Photos are copied into Sapphire's own folder when chosen, so the Photo Frame never reads the user's folders.
 - **Stay light.** Only the visible surface renders. No polling timers: extrapolate from the last sample (see `NowPlayingSnapshot.elapsed(at:)`). What has no notifications (system stats, top apps, accessory batteries, weather) is sampled on an interval only while a widget showing it is on screen, through the service's `beginUse`/`endUse`. Stop work when the display sleeps.
 
 ## Conventions

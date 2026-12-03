@@ -45,14 +45,25 @@ public struct CalendarEvent: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Whether Sapphire may read the user's events or reminders.
+public enum EventKitAccess: Sendable {
+    case notAsked, granted, denied
+
+    static func current(for type: EKEntityType) -> EventKitAccess {
+        switch EKEventStore.authorizationStatus(for: type) {
+        case .fullAccess: .granted
+        case .notDetermined: .notAsked
+        default: .denied
+        }
+    }
+}
+
 /// The user's events from today to a week ahead, kept current while a widget shows them. Access to Calendars is
 /// only ever asked for from the editor, never from a widget, which may be on the lock screen.
 @MainActor
 @Observable
 public final class CalendarState {
-    public enum Access: Sendable { case notAsked, granted, denied }
-
-    public private(set) var access: Access
+    public private(set) var access: EventKitAccess
     public private(set) var events: [CalendarEvent] = []
 
     @ObservationIgnored private let isLive: Bool
@@ -63,7 +74,7 @@ public final class CalendarState {
 
     public init() {
         isLive = true
-        access = Self.currentAccess()
+        access = .current(for: .event)
     }
 
     /// Fixed events, for tests.
@@ -90,20 +101,17 @@ public final class CalendarState {
         let store = store ?? EKEventStore()
         self.store = store
         _ = try? await store.requestFullAccessToEvents()
-        access = Self.currentAccess()
-        if users > 0 { reload() }
-    }
-
-    private static func currentAccess() -> Access {
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess: .granted
-        case .notDetermined: .notAsked
-        default: .denied
+        // Widgets already showing start over, so they also follow changes from now on.
+        if users > 0 {
+            stop()
+            start()
+        } else {
+            access = .current(for: .event)
         }
     }
 
     private func start() {
-        access = Self.currentAccess()
+        access = .current(for: .event)
         guard access == .granted else { return }
         if store == nil { store = EKEventStore() }
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in

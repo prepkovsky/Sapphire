@@ -38,6 +38,7 @@ struct CatalogRulesTests {
         #expect(upNext.privacy(for: widget, on: .lockScreen) == .redacted)
         #expect(upNext.privacy(for: widget, on: .desktop) == .full)
         #expect(photos.privacy(for: widget, on: .lockScreen) == .hidden)
+        #expect(try #require(WidgetCatalog.kind("reminders")).privacy(for: widget, on: .lockScreen) == .redacted)
     }
 
     @Test func optionsLoadFromNothing() throws {
@@ -45,6 +46,7 @@ struct CatalogRulesTests {
         #expect(try JSONValue.emptyObject.decode(WorldClocksWidget.Options.self) == WorldClocksWidget.Options())
         #expect(try JSONValue.emptyObject.decode(FocusTimerWidget.Options.self) == FocusTimerWidget.Options())
         #expect(try JSONValue.emptyObject.decode(UpNextWidget.Options.self) == UpNextWidget.Options())
+        #expect(try JSONValue.emptyObject.decode(RemindersWidget.Options.self) == RemindersWidget.Options())
         #expect(try JSONValue.emptyObject.decode(HabitsWidget.Options.self) == HabitsWidget.Options())
         #expect(try JSONValue.emptyObject.decode(ShortcutsWidget.Options.self) == ShortcutsWidget.Options())
         #expect(try JSONValue.emptyObject.decode(PhotoFrameWidget.Options.self) == PhotoFrameWidget.Options())
@@ -226,6 +228,89 @@ extension UpNextTests {
         #expect(UpNextWidget.agendaCount(events, now: now, height: 100, row: 20, heading: 10, calendar: calendar) == 3)
         #expect(UpNextWidget.agendaCount(events, now: now, height: 1000, row: 20, heading: 10, calendar: calendar) == 4)
         #expect(UpNextWidget.agendaCount(events, now: now, height: 25, row: 20, heading: 10, calendar: calendar) == 0)
+    }
+}
+
+struct RemindersTests {
+    private let now = date(2026, 12, 2, 12)
+
+    private func reminder(_ id: String, due: Date? = nil, hasTime: Bool = false, priority: Int = 0, list: String = "home",
+                          created: Date? = nil) -> ReminderItem {
+        ReminderItem(id: id, title: id, due: due, hasTime: hasTime, priority: priority, listID: list, created: created)
+    }
+
+    @Test func tellsWhenRemindersAreDue() {
+        let calendar = utcCalendar()
+        #expect(reminder("a", due: date(2026, 12, 2, 9), hasTime: true).dueDay(at: now, calendar: calendar) == .overdue)
+        #expect(reminder("b", due: date(2026, 12, 2, 15), hasTime: true).dueDay(at: now, calendar: calendar) == .today)
+        // Due on a day, not at a time: not overdue until the day is over.
+        #expect(reminder("c", due: date(2026, 12, 2)).dueDay(at: date(2026, 12, 2, 23), calendar: calendar) == .today)
+        #expect(reminder("d", due: date(2026, 12, 1)).dueDay(at: now, calendar: calendar) == .overdue)
+        #expect(reminder("e", due: date(2026, 12, 3, 9), hasTime: true).dueDay(at: now, calendar: calendar) == .tomorrow)
+        #expect(reminder("f", due: date(2026, 12, 9)).dueDay(at: now, calendar: calendar) == .later)
+        #expect(reminder("g").dueDay(at: now, calendar: calendar) == .none)
+    }
+
+    @Test func saysWhenRemindersAreDue() throws {
+        let calendar = utcCalendar()
+        #expect(reminder("a", due: date(2026, 12, 2)).dueText(at: now, short: false, calendar: calendar) == "Today")
+        #expect(reminder("b", due: date(2026, 12, 3)).dueText(at: now, short: true, calendar: calendar) == "Tomorrow")
+        #expect(reminder("c", due: date(2026, 12, 1)).dueText(at: now, short: false, calendar: calendar) == "Yesterday")
+        #expect(reminder("d").dueText(at: now, short: false, calendar: calendar) == nil)
+        // Further back, a date rather than a weekday, which could be next week's.
+        let lastWeek = try #require(reminder("h", due: date(2026, 11, 28)).dueText(at: now, short: true, calendar: calendar))
+        #expect(lastWeek.contains("28"))
+        // A time today is just the time in a short row; other days leave it off there and add it in full.
+        let todayAt = try #require(reminder("e", due: date(2026, 12, 2, 15), hasTime: true).dueText(at: now, short: true, calendar: calendar))
+        #expect(!todayAt.contains("Today"))
+        #expect(reminder("f", due: date(2026, 12, 3, 9), hasTime: true).dueText(at: now, short: true, calendar: calendar) == "Tomorrow")
+        let tomorrowAt = try #require(reminder("g", due: date(2026, 12, 3, 9), hasTime: true).dueText(at: now, short: false, calendar: calendar))
+        #expect(tomorrowAt.hasPrefix("Tomorrow at "))
+    }
+
+    @Test func marksPriorityAsRemindersDoes() {
+        #expect(reminder("a", priority: 1).priorityMarks == "!!!")
+        #expect(reminder("b", priority: 5).priorityMarks == "!!")
+        #expect(reminder("c", priority: 9).priorityMarks == "!")
+        #expect(reminder("d").priorityMarks == nil)
+    }
+
+    @Test func listsTheMostPressingFirst() {
+        let calendar = utcCalendar()
+        let reminders = [
+            reminder("someday", created: date(2026, 11, 2)),
+            reminder("nextWeek", due: date(2026, 12, 9)),
+            reminder("lateToday", due: date(2026, 12, 2, 18), hasTime: true),
+            reminder("overdue", due: date(2026, 11, 30)),
+            reminder("important", due: date(2026, 12, 2, 18), hasTime: true, priority: 1),
+            reminder("older", created: date(2026, 11, 1)),
+            reminder("work", due: date(2026, 12, 2), list: "work"),
+        ]
+        let all = RemindersWidget.shown(reminders, scope: .all, listID: nil, at: now, calendar: calendar).map(\.id)
+        #expect(all == ["overdue", "work", "important", "lateToday", "nextWeek", "older", "someday"])
+        let today = RemindersWidget.shown(reminders, scope: .today, listID: nil, at: now, calendar: calendar).map(\.id)
+        #expect(today == ["overdue", "work", "important", "lateToday"])
+        let scheduled = RemindersWidget.shown(reminders, scope: .scheduled, listID: "home", at: now, calendar: calendar).map(\.id)
+        #expect(scheduled == ["overdue", "important", "lateToday", "nextWeek"])
+    }
+
+    @Test func fitsWhatTheWidgetHasRoomFor() {
+        let rows: [(height: CGFloat, section: Int)] = [(20, 0), (20, 0), (20, 1), (20, 2)]
+        // Without headings: three rows and two gaps.
+        #expect(RemindersWidget.fittingCount(rows, in: 68, heading: 0, spacing: 4) == 3)
+        #expect(RemindersWidget.fittingCount(rows, in: 67, heading: 0, spacing: 4) == 2)
+        // With them: a heading, two rows, a heading and a row.
+        #expect(RemindersWidget.fittingCount(rows, in: 100, heading: 10, spacing: 4) == 3)
+        #expect(RemindersWidget.fittingCount(rows, in: 1000, heading: 10, spacing: 4) == 4)
+        #expect(RemindersWidget.fittingCount(rows, in: 10, heading: 10, spacing: 4) == 0)
+    }
+
+    @MainActor @Test func tickingAgainTakesItBack() {
+        let state = RemindersState(reminders: [reminder("milk")], lists: [])
+        state.toggleCompletion(of: "milk")
+        #expect(state.completing == ["milk"])
+        state.toggleCompletion(of: "milk")
+        #expect(state.completing.isEmpty)
     }
 }
 

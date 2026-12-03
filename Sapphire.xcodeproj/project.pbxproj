@@ -381,6 +381,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Sapphire shows your upcoming events in the Up Next widget. They never leave your Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Sapphire contributors. Licensed under GPL-3.0.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Sapphire shows your reminders in the Reminders widget and completes the ones you tick off there. They never leave your Mac.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -416,6 +417,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Sapphire shows your upcoming events in the Up Next widget. They never leave your Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Sapphire contributors. Licensed under GPL-3.0.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Sapphire shows your reminders in the Reminders widget and completes the ones you tick off there. They never leave your Mac.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

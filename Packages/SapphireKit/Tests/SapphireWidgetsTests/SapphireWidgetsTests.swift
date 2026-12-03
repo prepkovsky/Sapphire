@@ -10,7 +10,7 @@ struct WidgetCatalogTests {
         let ids = WidgetCatalog.all.map(\.id)
         #expect(Set(ids).count == ids.count)
         #expect(ids.sorted() == ["battery", "clock", "countdown", "date", "deviceBatteries", "focusTimer", "habits", "lyrics", "note",
-                                 "nowPlaying", "photos", "quote", "shortcuts", "sunMoon", "system", "topApps", "upNext", "weather",
+                                 "nowPlaying", "photos", "quote", "reminders", "shortcuts", "sunMoon", "system", "topApps", "upNext", "weather",
                                  "worldClocks", "yearProgress"])
         for kind in WidgetCatalog.all {
             #expect(!kind.sizes.isEmpty)

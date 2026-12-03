@@ -157,6 +157,7 @@ public enum WidgetCatalog {
         WidgetKind(FocusTimerWidget.self),
         WidgetKind(WeatherWidget.self),
         WidgetKind(UpNextWidget.self),
+        WidgetKind(RemindersWidget.self),
         WidgetKind(SunMoonWidget.self),
         WidgetKind(BatteryWidget.self),
         WidgetKind(DeviceBatteriesWidget.self),
