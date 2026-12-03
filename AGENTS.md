@@ -27,7 +27,7 @@ Check the project rules below that can be checked by reading the code (private A
 swift scripts/check-rules.swift
 ```
 
-CI (`.github/workflows/build.yml`) runs that check and the tests and builds Debug and Release on every push to `main` and every pull request, on GitHub's `xcode-27` runner with Xcode 27.2. Warnings fail it, as errors. When the project moves to a newer Xcode, update `DEVELOPER_DIR` there too.
+CI (`.github/workflows/build.yml`) runs that check and the tests and builds Debug and Release on every push to `main` and every pull request, on GitHub's `xcode-27` runner with Xcode 27.2. Warnings fail it, as errors. When the project moves to a newer Xcode, update `DEVELOPER_DIR` there too. GitHub's Apple Silicon runners are often all taken (since November 2026); a build that no runner picked up fails before its first step, and `retry.yml` starts it again, up to 5 attempts. It hears of a failed build when the build finishes and from the build's own `retry` job, and looks at each attempt once. A build that ran and failed is never retried, so a red build that shows steps is a real failure.
 
 ## Project layout
 

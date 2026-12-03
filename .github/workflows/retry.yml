@@ -1,0 +1,93 @@
+name: Retry build
+
+# Sometimes none of GitHub's Apple Silicon Macs is free. A build then waits about 15 minutes and fails before its
+# first step, with "The job was not acquired by Runner of type hosted even after multiple attempts". This starts such
+# a build again, up to 5 attempts in all. A build that ran and failed, that was cancelled, or that a newer push
+# replaced is left alone.
+#
+# It hears of a build either way: when one finishes without succeeding, and from the build's own `retry` job, since
+# GitHub may not pass on how a run it was asked to start again turns out. Each attempt is only looked at once.
+on:
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The build run to look at
+        required: true
+        type: string
+      attempt:
+        description: Which attempt of it
+        required: true
+        type: string
+
+# One at a time for each build run, so the second to hear of an attempt sees it was already started again.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.run_id || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    name: Start the build again if no Mac was free
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look at the build and start it again if it never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+          ATTEMPT: ${{ inputs.attempt || github.event.workflow_run.run_attempt }}
+        run: |
+          run() { gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq "$1"; }
+          if [ "$(run .run_attempt)" != "$ATTEMPT" ]; then
+            echo "Attempt $ATTEMPT has already been followed by another."
+            exit 0
+          fi
+          # The build's own retry job asks while the run is still finishing.
+          for _ in $(seq 60); do
+            [ "$(run .status)" = completed ] && break
+            sleep 5
+          done
+          if [ "$(run .status)" != completed ]; then
+            echo "::error::The build run hasn't finished after 5 minutes, so it can't be started again."
+            exit 1
+          fi
+          job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.name == "Build and test")')
+          if [ -z "$job" ]; then
+            echo "::warning::The build run has no job named Build and test. Has the job been renamed in build.yml?"
+            exit 0
+          fi
+          conclusion=$(jq -r .conclusion <<<"$job")
+          if [ "$conclusion" = success ]; then
+            echo "The build succeeded."
+            exit 0
+          fi
+          if [ "$(jq '.steps | length' <<<"$job")" -gt 0 ]; then
+            echo "The build ran and its result was $conclusion, so it's left as it is."
+            exit 0
+          fi
+          notes=$(gh api "repos/$GH_REPO/check-runs/$(jq .id <<<"$job")/annotations" --jq '.[].message' || true)
+          if [ "$conclusion" != failure ] && ! grep -q "not acquired by Runner" <<<"$notes"; then
+            echo "The build was cancelled before it started, so it's left as it is."
+            exit 0
+          fi
+          branch=$(run .head_branch)
+          newest=$(gh api -X GET "repos/$GH_REPO/actions/workflows/build.yml/runs" -f branch="$branch" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "A newer push to $branch has its own build, so this one is left as it is."
+            exit 0
+          fi
+          if [ "$ATTEMPT" -ge 5 ]; then
+            echo "::warning::No Mac runner picked up the build in 5 attempts. Start it again by hand later."
+            exit 0
+          fi
+          echo "::notice::No Mac runner picked up the build (attempt $ATTEMPT of 5), so it's being started again."
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun" >/dev/null

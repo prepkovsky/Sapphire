@@ -46,3 +46,26 @@ jobs:
         run: >
           xcodebuild -project Sapphire.xcodeproj -scheme Sapphire -configuration Release
           -destination 'platform=macOS' SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
+
+  # Sometimes none of GitHub's Apple Silicon Macs is free: the build then waits about 15 minutes and fails before its
+  # first step. `retry.yml` looks at every build that didn't succeed and starts it again if that's what happened. It
+  # hears of the first attempt by itself; this tells it of later ones, which GitHub may not pass on to it, since
+  # they were started with this workflow's own token.
+  retry:
+    name: Retry if no Mac was free
+    needs: build
+    if: (failure() || cancelled()) && github.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Ask retry.yml to look at this run once it has finished
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >
+          gh workflow run retry.yml --ref "$DEFAULT_BRANCH"
+          -f run_id="${{ github.run_id }}" -f attempt="${{ github.run_attempt }}"
