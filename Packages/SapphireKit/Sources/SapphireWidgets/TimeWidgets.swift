@@ -205,6 +205,16 @@ public struct CountdownWidget: SapphireWidget {
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.time
 
+    /// What's counted down to can be personal, such as a birthday. Its colour stays.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        let fresh = Options()
+        options.title = fresh.title
+        options.date = fresh.date
+        options.symbol = fresh.symbol
+        return options
+    }
+
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         [WidgetVariant("days", "Days"), WidgetVariant("clock", "Clock")]
     }

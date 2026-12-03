@@ -39,6 +39,25 @@ public struct ThemeStore: Sendable {
         return NamedTheme(name: name, theme: theme, fileURL: url)
     }
 
+    /// Adds a theme someone passed on: under its own name, or with a number after it if a theme already has that
+    /// name. One already there, built in or saved, under the same name and with the same look, isn't added again.
+    @discardableResult
+    public func install(_ theme: NamedTheme) throws -> NamedTheme {
+        var name = String(theme.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(90))
+        if name.isEmpty { name = "Theme" }
+        let existing = NamedTheme.builtIn + load()
+        if let same = existing.first(where: { $0.name == name && $0.theme == theme.theme }) { return same }
+        let taken = Set(existing.map { $0.name.lowercased() })
+        var candidate = name
+        var number = 2
+        while taken.contains(candidate.lowercased())
+                || FileManager.default.fileExists(atPath: directory.appending(path: Self.fileName(for: candidate)).path(percentEncoded: false)) {
+            candidate = "\(name) \(number)"
+            number += 1
+        }
+        return try save(theme.theme, named: candidate)
+    }
+
     /// Moves a saved theme's file to the Trash, so it can be put back.
     public func delete(_ theme: NamedTheme) throws {
         guard let url = theme.fileURL else { return }

@@ -14,6 +14,7 @@ final class AppServices {
     let desktop: DesktopHost
     let editor: LayoutEditorWindow
     let themes = ThemeLibrary()
+    let sharing: Sharing
     let launchAtLogin = LaunchAtLogin()
 
     private let adapter: MediaRemoteAdapterSource?
@@ -30,7 +31,11 @@ final class AppServices {
         widgets = WidgetServices(nowPlaying: nowPlaying)
         lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, widgets: widgets)
         desktop = DesktopHost(lockState: lockState, layouts: layouts, widgets: widgets)
-        editor = LayoutEditorWindow(layouts: layouts, widgets: widgets, lockScreen: lockScreen, desktop: desktop, themes: themes)
+        sharing = Sharing(layouts: layouts, themes: themes, lockState: lockState)
+        let editor = LayoutEditorWindow(layouts: layouts, widgets: widgets, lockScreen: lockScreen, desktop: desktop, themes: themes,
+                                        sharing: sharing)
+        self.editor = editor
+        sharing.showEditor = { [weak editor] in editor?.show() }
         removeUnusedPhotos()
         if orphans > 0 { log.notice("Stopped \(orphans, privacy: .public) adapters left over from an earlier run") }
         if adapter == nil { log.error("MediaRemoteAdapter.framework is missing from the app bundle") }

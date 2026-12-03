@@ -103,6 +103,13 @@ public struct ShortcutsWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
+
+    /// The shortcuts are the person's, and named as they named them.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.items = []
+        return options
+    }
     /// Running a shortcut from the lock screen would let anyone at the Mac do what it does without the password.
     public static let surfaces: [Surface] = [.desktop]
 

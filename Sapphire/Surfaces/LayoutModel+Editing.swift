@@ -202,3 +202,23 @@ extension WidgetSize {
         }
     }
 }
+
+extension LayoutModel {
+    /// Puts `layout` on the surface in place of what's there, as it fits on the main display: whatever doesn't
+    /// fit is left out.
+    func replace(_ surface: Surface, with layout: SurfaceLayout) {
+        let fitted = layout.shown(in: space(on: surface))
+        update(surface) { current in
+            current = fitted
+            return true
+        }
+    }
+
+    /// Puts back a layout exactly as it was.
+    func restore(_ surface: Surface, to layout: SurfaceLayout) {
+        update(surface) { current in
+            current = layout
+            return true
+        }
+    }
+}

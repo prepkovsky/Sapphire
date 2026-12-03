@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct SapphireApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var services: AppServices
     #if DEBUG
     @State private var lockScreenTest: LockScreenTest
@@ -17,6 +18,7 @@ struct SapphireApp: App {
         // own, the widget windows shown at launch would outlive being closed.
         let services = autoreleasepool { AppServices() }
         _services = State(initialValue: services)
+        AppDelegate.openFiles = { [weak sharing = services.sharing] urls in sharing?.open(urls) }
         #if DEBUG
         _lockScreenTest = State(initialValue: LockScreenTest(lockState: services.lockState))
         _editorSnapshot = State(initialValue: EditorSnapshot(editor: services.editor, layouts: services.layouts))

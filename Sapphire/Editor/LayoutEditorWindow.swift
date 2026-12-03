@@ -16,13 +16,16 @@ final class LayoutEditorWindow {
     @ObservationIgnored private let lockScreen: LockScreenHost
     @ObservationIgnored private let desktop: DesktopHost
     @ObservationIgnored private let themes: ThemeLibrary
+    @ObservationIgnored private let sharing: Sharing
 
-    init(layouts: LayoutModel, widgets: WidgetServices, lockScreen: LockScreenHost, desktop: DesktopHost, themes: ThemeLibrary) {
+    init(layouts: LayoutModel, widgets: WidgetServices, lockScreen: LockScreenHost, desktop: DesktopHost, themes: ThemeLibrary,
+         sharing: Sharing) {
         self.layouts = layouts
         self.widgets = widgets
         self.lockScreen = lockScreen
         self.desktop = desktop
         self.themes = themes
+        self.sharing = sharing
     }
 
     func show() {
@@ -56,12 +59,18 @@ final class LayoutEditorWindow {
     /// The editor with everything it reads from the environment. `style` sets how much it shows instead of the
     /// style picked in its toolbar.
     func content(editor: EditorModel = EditorModel(), style: EditorStyle? = nil) -> some View {
-        EditorView(editor: editor, style: style)
+        withEnvironment(EditorView(editor: editor, style: style))
+    }
+
+    /// `view` with everything the editor's views read from the environment.
+    func withEnvironment(_ view: some View) -> some View {
+        view
             .environment(layouts)
             .widgetServices(widgets)
             .environment(lockScreen)
             .environment(desktop)
             .environment(themes)
+            .environment(sharing)
     }
 
     private func windowClosed() {

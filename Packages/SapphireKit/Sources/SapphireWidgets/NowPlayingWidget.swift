@@ -42,6 +42,16 @@ public struct NowPlayingWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .large, .small]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music
+
+    public static func onlineService(for options: Options) -> OnlineService? {
+        options.showsLyrics ? .lyrics : nil
+    }
+
+    public static func offline(_ options: Options) -> Options? {
+        var options = options
+        options.showsLyrics = false
+        return options
+    }
     public static let redactedSummary: String? = "Just “Playing”"
 
     /// The ways the widget can be laid out. The names are stored in layout files, so they never change.

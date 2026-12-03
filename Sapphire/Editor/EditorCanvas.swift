@@ -12,6 +12,7 @@ struct EditorCanvas: View {
     @Environment(LayoutModel.self) private var layouts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.editorStyle) private var style
+    @Environment(Sharing.self) private var sharing
     @Bindable var editor: EditorModel
 
     @State private var drag: Drag?
@@ -93,6 +94,13 @@ struct EditorCanvas: View {
         let message = Group {
             if let notice = editor.notice {
                 Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            } else if let replaced = sharing.replaced {
+                // A setup was just used: offer to undo it, until the next one or Sapphire quits.
+                HStack(spacing: 10) {
+                    Label("Using the “\(replaced.setupName)” setup.", systemImage: "square.and.arrow.down.fill")
+                    Button("Put Yours Back") { sharing.putBack() }
+                    Button("Keep") { sharing.keepSetup() }
+                }
             } else {
                 Text(hint).foregroundStyle(.secondary)
             }
@@ -100,7 +108,7 @@ struct EditorCanvas: View {
         .font(.callout)
         switch style {
         case .minimal:
-            if editor.notice != nil {
+            if editor.notice != nil || sharing.replaced != nil {
                 Divider()
                 HStack { message; Spacer() }
                     .padding(.horizontal, 16)

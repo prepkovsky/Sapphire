@@ -45,8 +45,9 @@ public enum WidgetCategory: String, CaseIterable, Sendable {
     }
 }
 
-/// Every widget, built in or added later, describes itself this way.
-public protocol SapphireWidget {
+/// Every widget, built in or added later, describes itself this way. Only through static members, so a widget's type
+/// can be used from any thread (`SendableMetatype`), as `WidgetKind` does.
+public protocol SapphireWidget: SendableMetatype {
     /// The widget's own settings, stored with each placed widget. Keep it small: it's written into layout files.
     associatedtype Options: Codable & Equatable & Sendable
     associatedtype Content: View
@@ -74,6 +75,17 @@ public protocol SapphireWidget {
     /// The layouts the widget offers at `size`, the default first. Widgets with a single layout leave this out.
     static func variants(for size: WidgetSize) -> [WidgetVariant]
 
+    /// The options as a setup passes them on: without anything about the person, such as a place, a note or the
+    /// names of their lists. Widgets with nothing like that leave this out.
+    static func shared(_ options: Options) -> Options
+
+    /// What the widget would send off the Mac with these options, if anything. A setup from someone else asks
+    /// before using it. Widgets that never do leave this out.
+    static func onlineService(for options: Options) -> OnlineService?
+
+    /// The options with the online part off, or `nil` when the widget is nothing without it.
+    static func offline(_ options: Options) -> Options?
+
     @MainActor static func makeView(options: Options, context: WidgetContext) -> Content
 }
 
@@ -85,6 +97,35 @@ extension SapphireWidget {
     public static var surfaces: [Surface] { Surface.allCases }
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] { [] }
+
+    public static func shared(_ options: Options) -> Options { options }
+
+    public static func onlineService(for options: Options) -> OnlineService? { nil }
+
+    public static func offline(_ options: Options) -> Options? { nil }
+}
+
+/// A service on the internet that widgets use, named before a setup from someone else turns it on.
+public enum OnlineService: String, CaseIterable, Identifiable, Sendable {
+    case lyrics
+    case forecasts
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .lyrics: "Lyrics from LRCLIB"
+        case .forecasts: "Weather from Open-Meteo"
+        }
+    }
+
+    /// What it receives, the way the editor says it where the widget is set up.
+    public var explanation: String {
+        switch self {
+        case .lyrics: "LRCLIB (lrclib.net) receives each new song's title, artist, album and length."
+        case .forecasts: "Open-Meteo (open-meteo.com) receives the place to forecast: your time zone's city until you pick one."
+        }
+    }
 }
 
 /// A widget type with its generic parts hidden, so different widgets can sit in one list.
@@ -101,6 +142,9 @@ public struct WidgetKind: Identifiable, Sendable {
     public let defaultOptions: JSONValue
     private let variantsBySize: [WidgetSize: [WidgetVariant]]
     private let render: @MainActor @Sendable (JSONValue, WidgetContext) -> AnyView
+    private let share: @Sendable (JSONValue) -> JSONValue
+    private let online: @Sendable (JSONValue) -> OnlineService?
+    private let takeOffline: @Sendable (JSONValue) -> JSONValue?
 
     init<Widget: SapphireWidget>(_ widget: Widget.Type) {
         id = Widget.kind
@@ -119,6 +163,31 @@ public struct WidgetKind: Identifiable, Sendable {
             let decoded = (try? options.decode(Widget.Options.self)) ?? Widget.defaultOptions
             return AnyView(Widget.makeView(options: decoded, context: context))
         }
+        share = { options in
+            let decoded = (try? options.decode(Widget.Options.self)) ?? Widget.defaultOptions
+            return (try? JSONValue(encoding: Widget.shared(decoded))) ?? .emptyObject
+        }
+        online = { options in
+            Widget.onlineService(for: (try? options.decode(Widget.Options.self)) ?? Widget.defaultOptions)
+        }
+        takeOffline = { options in
+            let decoded = (try? options.decode(Widget.Options.self)) ?? Widget.defaultOptions
+            return Widget.offline(decoded).flatMap { try? JSONValue(encoding: $0) }
+        }
+    }
+
+    /// A placed widget's options as a setup passes them on (see `SapphireWidget.shared(_:)`).
+    public func sharedOptions(_ options: JSONValue) -> JSONValue {
+        share(options)
+    }
+
+    public func onlineService(for options: JSONValue) -> OnlineService? {
+        online(options)
+    }
+
+    /// The options with the online part off, or `nil` when the widget is nothing without it.
+    public func offlineOptions(_ options: JSONValue) -> JSONValue? {
+        takeOffline(options)
     }
 
     public var defaultSize: WidgetSize { sizes.first ?? .small }

@@ -31,6 +31,13 @@ public struct NoteWidget: SapphireWidget {
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
 
+    /// What's written is the person's.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.text = Options().text
+        return options
+    }
+
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         [WidgetVariant("sticky", "Sticky Note"), WidgetVariant("plain", "Plain")]
     }

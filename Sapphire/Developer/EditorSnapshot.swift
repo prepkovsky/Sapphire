@@ -19,6 +19,8 @@ final class EditorSnapshot: NSObject {
         var width: Double?
         var height: Double?
         var dumpsViews: Bool?
+        /// A setup or theme file: draws its import sheet instead of the editor.
+        var importing: String?
     }
 
     private static let name = Notification.Name("dev.patrikrepkovsky.sapphire.debug.editorSnapshot")
@@ -60,8 +62,23 @@ final class EditorSnapshot: NSObject {
         window.collectionBehavior = [.transient, .ignoresCycle]
         window.toolbarStyle = .unified
         window.title = "Sapphire"
-        let hostingView = NSHostingView(rootView: editor.content(editor: model, style: request.style))
-        hostingView.sceneBridgingOptions = [.toolbars, .title]
+        let hostingView: NSView
+        if let importing = request.importing {
+            do {
+                let incoming = try Sharing.incoming(from: URL(fileURLWithPath: importing))
+                let sheet = NSHostingView(rootView: editor.withEnvironment(ImportSheet(incoming: incoming, surface: model.surface)
+                    .background(.background)))
+                window.setContentSize(sheet.fittingSize)
+                hostingView = sheet
+            } catch {
+                log.error("Couldn't read the file to import: \(error.message, privacy: .public)")
+                return
+            }
+        } else {
+            let editorView = NSHostingView(rootView: editor.content(editor: model, style: request.style))
+            editorView.sceneBridgingOptions = [.toolbars, .title]
+            hostingView = editorView
+        }
         window.contentView = hostingView
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
         window.orderFrontRegardless()

@@ -102,6 +102,13 @@ public struct SunMoonWidget: SapphireWidget {
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance
 
+    /// The place is the person's.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.location = nil
+        return options
+    }
+
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         size == .small
             ? [WidgetVariant("sun", "Sun"), WidgetVariant("moon", "Moon")]

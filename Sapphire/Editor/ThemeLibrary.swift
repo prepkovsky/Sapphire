@@ -31,6 +31,13 @@ final class ThemeLibrary {
         reload()
     }
 
+    /// Adds a theme someone passed on, under a name of its own (see `ThemeStore.install(_:)`).
+    func install(_ theme: NamedTheme) throws -> NamedTheme {
+        let installed = try store.install(theme)
+        reload()
+        return installed
+    }
+
     /// Moves the theme's file to the Trash.
     func delete(_ theme: NamedTheme) throws {
         try store.delete(theme)

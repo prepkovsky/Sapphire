@@ -119,6 +119,13 @@ public struct HabitsWidget: SapphireWidget {
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
 
+    /// Habits, and the days they were kept, are the person's.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.habits = starterHabits
+        return options
+    }
+
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {
         switch size {
         case .small: [WidgetVariant("buttons", "Buttons"), WidgetVariant("list", "List")]

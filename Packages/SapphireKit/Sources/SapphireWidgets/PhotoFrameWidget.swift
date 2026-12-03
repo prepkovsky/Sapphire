@@ -115,6 +115,13 @@ public struct PhotoFrameWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.small, .medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.personal
+
+    /// The photos are the person's, and stay on their Mac.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.album = nil
+        return options
+    }
     /// Photos are personal, and anyone can see the lock screen.
     public static let defaultPrivacy = PrivacyLevel.hidden
 

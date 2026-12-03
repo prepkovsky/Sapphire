@@ -43,6 +43,15 @@ public struct WeatherWidget: SapphireWidget {
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance
 
+    /// The place is the person's.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.location = nil
+        return options
+    }
+
+    public static func onlineService(for options: Options) -> OnlineService? { .forecasts }
+
     enum Layout: String {
         case now, big, hourly, daily, forecast, details
     }

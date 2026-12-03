@@ -311,6 +311,13 @@ public struct RemindersWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .small, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.glance
+
+    /// A list belongs to the person, and is theirs alone to name.
+    public static func shared(_ options: Options) -> Options {
+        var options = options
+        options.listID = nil
+        return options
+    }
     /// Reminders can say a lot, and anyone can see the lock screen.
     public static let defaultPrivacy = PrivacyLevel.redacted
     public static let redactedSummary: String? = "Due dates, without titles"

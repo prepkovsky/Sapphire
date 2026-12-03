@@ -80,6 +80,7 @@ struct ThemeSettings: View {
 private struct ThemeGallery: View {
     @Environment(LayoutModel.self) private var layouts
     @Environment(ThemeLibrary.self) private var library
+    @Environment(Sharing.self) private var sharing
     let surface: Surface
 
     @State private var isNaming = false
@@ -99,6 +100,9 @@ private struct ThemeGallery: View {
                         problem = nil
                     }
                     .contextMenu {
+                        Button("Export…") {
+                            Task { await sharing.export(named) }
+                        }
                         if named.fileURL != nil {
                             Button("Move to Trash", role: .destructive) { delete(named) }
                         }

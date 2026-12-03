@@ -16,6 +16,8 @@ public struct LyricsWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music
+
+    public static func onlineService(for options: Options) -> OnlineService? { .lyrics }
     public static let redactedSummary: String? = "Just “Playing”"
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] {

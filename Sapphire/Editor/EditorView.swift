@@ -46,6 +46,9 @@ final class EditorModel {
 /// The editor: surfaces and the widget library on the left, the canvas in the middle, and the selected widget's
 /// settings on the right. How much it shows around them is picked in the toolbar (`EditorStyle`).
 struct EditorView: View {
+    @Environment(LayoutModel.self) private var layouts
+    @Environment(ThemeLibrary.self) private var library
+    @Environment(Sharing.self) private var sharing
     @State private var editor: EditorModel
     @State private var showsInspector = true
     @AppStorage(EditorStyle.key) private var pickedStyle = EditorStyle.standard
@@ -59,6 +62,7 @@ struct EditorView: View {
     private var style: EditorStyle { styleOverride ?? pickedStyle }
 
     var body: some View {
+        @Bindable var sharing = sharing
         NavigationSplitView {
             WidgetLibrary(editor: editor)
                 .navigationSplitViewColumnWidth(min: 200, ideal: style == .maximal ? 270 : 220, max: 320)
@@ -70,6 +74,24 @@ struct EditorView: View {
                 }
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Import…") {
+                        Task { await sharing.importFiles() }
+                    }
+                    Divider()
+                    Button("Export Setup…") {
+                        Task { await sharing.exportSetup() }
+                    }
+                    Button("Export \(editor.surface.displayName) Theme…") {
+                        let theme = layouts.document[editor.surface].theme
+                        Task { await sharing.export(NamedTheme(name: library.matching(theme)?.name ?? "My Theme", theme: theme)) }
+                    }
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .help("Pass on your setup or a theme, or take in someone else's")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Picker("Editor Style", selection: $pickedStyle) {
@@ -94,5 +116,11 @@ struct EditorView: View {
         }
         .environment(\.editorStyle, style)
         .frame(minWidth: 960, minHeight: 560)
+        .sheet(item: $sharing.incoming, onDismiss: { sharing.presentNext() }) { incoming in
+            ImportSheet(incoming: incoming, surface: editor.surface)
+        }
+        .alert(sharing.problem ?? "", isPresented: Binding { sharing.problem != nil } set: { if !$0 { sharing.problem = nil } }) {
+            Button("OK") {}
+        }
     }
 }
