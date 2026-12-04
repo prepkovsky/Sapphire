@@ -8,10 +8,10 @@ import UniformTypeIdentifiers
 struct OptionsAccess<Widget: SapphireWidget> {
     let layouts: LayoutModel
     let id: WidgetInstance.ID
-    let surface: Surface
+    let target: LayoutTarget
 
     var value: Widget.Options {
-        layouts.widget(id, on: surface).map { LayoutModel.options(of: $0, as: Widget.self) } ?? Widget.defaultOptions
+        layouts.widget(id, on: target).map { LayoutModel.options(of: $0, as: Widget.self) } ?? Widget.defaultOptions
     }
 
     func binding<Value>(_ keyPath: WritableKeyPath<Widget.Options, Value>) -> Binding<Value> {
@@ -23,7 +23,7 @@ struct OptionsAccess<Widget: SapphireWidget> {
     }
 
     func update(_ change: (inout Widget.Options) -> Void) {
-        layouts.updateOptions(of: id, as: Widget.self, on: surface, change)
+        layouts.updateOptions(of: id, as: Widget.self, on: target, change)
     }
 }
 
@@ -32,7 +32,7 @@ struct OptionsAccess<Widget: SapphireWidget> {
 struct WidgetOptionsSections: View {
     @Environment(LayoutModel.self) private var layouts
     let widget: WidgetInstance
-    let surface: Surface
+    let target: LayoutTarget
 
     var body: some View {
         switch widget.kind {
@@ -96,7 +96,7 @@ struct WidgetOptionsSections: View {
     }
 
     private func access<Widget: SapphireWidget>(_ type: Widget.Type) -> OptionsAccess<Widget> {
-        OptionsAccess(layouts: layouts, id: widget.id, surface: surface)
+        OptionsAccess(layouts: layouts, id: widget.id, target: target)
     }
 }
 
@@ -501,7 +501,8 @@ private struct PhotoFrameOptions: View {
             }
             let old = options.value.album
             options.update { $0.album = album }
-            if let old { PhotoAlbum.removeAlbum(old) }
+            // Unless a copy of this widget on another display still shows it.
+            if let old, !options.layouts.photoAlbumsInUse(except: options.id).contains(old) { PhotoAlbum.removeAlbum(old) }
             count = imported
         }
     }

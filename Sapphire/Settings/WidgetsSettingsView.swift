@@ -46,11 +46,13 @@ struct LayoutPreview: View {
 
     var body: some View {
         let screen = LayoutModel.mainScreenSize
-        let space = layouts.space(on: surface)
+        // What the main display shows, which may be widgets of its own.
+        let target = LayoutTarget(surface: surface, display: LayoutModel.mainDisplayID)
+        let space = layouts.space(on: target)
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 SurfaceBackdrop(surface: surface, space: space)
-                let layout = layouts.shown(on: surface)
+                let layout = layouts.shown(on: target)
                 ForEach(layout.widgets) { widget in
                     let frame = space.frame(of: widget)
                     WidgetView(widget: widget, theme: layout.theme, surface: surface, isPreview: true)

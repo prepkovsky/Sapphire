@@ -8,19 +8,23 @@ import SwiftUI
 struct SurfaceBackdrop: View {
     let surface: Surface
     let space: LayoutSpace
+    /// Whose wallpaper it shows; the main display's if `nil`.
+    var display: DisplayID?
 
     var body: some View {
         switch surface {
-        case .lockScreen: LockScreenBackdrop()
-        case .desktop: DesktopBackdrop(space: space)
+        case .lockScreen: LockScreenBackdrop(display: display)
+        case .desktop: DesktopBackdrop(space: space, display: display)
         }
     }
 }
 
-/// The main display's desktop: its wallpaper, with the menu bar and the Dock where they take room.
+/// A display's desktop: its wallpaper, with the menu bar and the Dock where they take room.
 struct DesktopBackdrop: View {
     let space: LayoutSpace
-    @State private var wallpaper = DesktopWallpaper.shared
+    let display: DisplayID?
+
+    private var wallpaper: DesktopWallpaper { DesktopWallpaper.of(display) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -44,7 +48,7 @@ struct DesktopBackdrop: View {
             }
         }
         .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
-        .task { await wallpaper.load() }
+        .task(id: display) { await wallpaper.load() }
     }
 
     /// A stand-in for the Dock, centred along the edge it's on. Its real length isn't known.
@@ -60,10 +64,27 @@ struct DesktopBackdrop: View {
     }
 }
 
-/// The main display's wallpaper, scaled down, since the editor only shows it small. Loaded once per picture.
+/// A display's wallpaper, scaled down, since the editor only shows it small. Loaded once per picture.
 @Observable
 final class DesktopWallpaper {
-    static let shared = DesktopWallpaper()
+    /// The main display's.
+    static let shared = DesktopWallpaper(display: nil)
+    private static var others: [DisplayID: DesktopWallpaper] = [:]
+
+    /// `nil`, or a display that isn't connected, for the main display's.
+    static func of(_ display: DisplayID?) -> DesktopWallpaper {
+        guard let display, display != LayoutModel.mainDisplayID else { return shared }
+        if let wallpaper = others[display] { return wallpaper }
+        let wallpaper = DesktopWallpaper(display: display)
+        others[display] = wallpaper
+        return wallpaper
+    }
+
+    private let display: DisplayID?
+
+    private init(display: DisplayID?) {
+        self.display = display
+    }
 
     private(set) var image: NSImage?
     /// The wallpaper blurred, tiny: it's drawn scaled up behind the maximal editor, which costs nothing like a blur
@@ -72,7 +93,8 @@ final class DesktopWallpaper {
     @ObservationIgnored private var loadedURL: URL?
 
     func load() async {
-        guard let screen = LayoutModel.mainScreen, let url = NSWorkspace.shared.desktopImageURL(for: screen),
+        let screen = display.flatMap { display in NSScreen.screens.first { $0.displayID == display } } ?? LayoutModel.mainScreen
+        guard let screen, let url = NSWorkspace.shared.desktopImageURL(for: screen),
               url != loadedURL
         else { return }
         loadedURL = url

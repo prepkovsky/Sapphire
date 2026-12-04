@@ -104,8 +104,8 @@ final class LockScreenHost {
 
     /// Every widget to show, on every screen, with its window's frame.
     private func plan() -> [(widget: WidgetInstance, screen: NSScreen, windowFrame: CGRect)] {
-        let layout = layouts.document.lockScreen
-        return NSScreen.screens.flatMap { screen in
+        NSScreen.screens.flatMap { screen in
+            let layout = layouts.document.layout(for: screen.layoutTarget(for: .lockScreen))
             let screenSpace = screen.layoutSpace(for: .lockScreen)
             let placed = layout.shown(in: screenSpace)
             if placed.widgets.count < layout.widgets.count {
@@ -200,7 +200,7 @@ final class LockScreenHost {
         }
         guard let entry = entry(id, on: screen), let (snapped, _) = target(of: entry) else { return }
         let screenSpace = screen.layoutSpace(for: .lockScreen)
-        let moved = layouts.moveWidget(id, to: screenSpace.center(of: snapped.frame), on: .lockScreen, in: screenSpace,
+        let moved = layouts.moveWidget(id, to: screenSpace.center(of: snapped.frame), on: screen.layoutTarget(for: .lockScreen),
                                        reach: LayoutModel.dropReach)
         if !moved, let current = self.entry(id, on: screen) {
             current.panel.setFrame(screen.windowFrame(for: screenSpace.frame(of: current.widget)), display: true, animate: true)
@@ -210,7 +210,7 @@ final class LockScreenHost {
     /// Where the dragged widget's window would land on its screen, lined up with the guides unless ⌘ is held.
     private func target(of entry: Entry) -> (snapped: SnapResult, fits: Bool)? {
         let screenSpace = entry.screen.layoutSpace(for: .lockScreen)
-        let layout = layouts.document.lockScreen.shown(in: screenSpace)
+        let layout = layouts.document.layout(for: entry.screen.layoutTarget(for: .lockScreen)).shown(in: screenSpace)
         return layout.dragTarget(for: entry.widget.id, at: entry.screen.layoutFrame(for: entry.panel.frame),
                                  in: screenSpace, snapping: !NSEvent.modifierFlags.contains(.command))
     }

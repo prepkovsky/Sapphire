@@ -1,21 +1,27 @@
 import CoreGraphics
 import Foundation
 
-/// Everything in `layouts.json`: one layout per surface, shown on every display, each with its theme.
+/// Everything in `layouts.json`: one layout per surface, with its theme, shown on every display that has no widgets
+/// of its own there (see `DisplayLayout`).
 ///
-/// Version 1 placed widgets on a grid of cells; version 2 places them freely; version 3 adds a theme to each surface.
-/// Older files are converted on load.
-public struct LayoutDocument: Hashable, Codable, Sendable {
-    public static let currentSchemaVersion = 3
+/// Version 1 placed widgets on a grid of cells; version 2 places them freely; version 3 adds a theme to each surface;
+/// version 4 adds displays with their own widgets, which an older version would drop on saving. Older files are
+/// converted on load.
+public struct LayoutDocument: Hashable, Sendable {
+    public static let currentSchemaVersion = 4
 
     public var schemaVersion: Int
+    /// The layouts every display shares.
     public var lockScreen: SurfaceLayout
     public var desktop: SurfaceLayout
+    /// Displays with widgets of their own, kept while they aren't connected, for when they are again.
+    public var displays: [DisplayLayout]
 
-    public init(lockScreen: SurfaceLayout, desktop: SurfaceLayout) {
+    public init(lockScreen: SurfaceLayout, desktop: SurfaceLayout, displays: [DisplayLayout] = []) {
         schemaVersion = Self.currentSchemaVersion
         self.lockScreen = lockScreen
         self.desktop = desktop
+        self.displays = displays
     }
 
     public subscript(surface: Surface) -> SurfaceLayout {
@@ -31,6 +37,29 @@ public struct LayoutDocument: Hashable, Codable, Sendable {
             case .desktop: desktop = newValue
             }
         }
+    }
+}
+
+extension LayoutDocument: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, lockScreen, desktop, displays
+    }
+
+    /// Files from before version 4 have no displays of their own.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        lockScreen = try container.decode(SurfaceLayout.self, forKey: .lockScreen)
+        desktop = try container.decode(SurfaceLayout.self, forKey: .desktop)
+        displays = try container.decodeIfPresent([DisplayLayout].self, forKey: .displays) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(lockScreen, forKey: .lockScreen)
+        try container.encode(desktop, forKey: .desktop)
+        if !displays.isEmpty { try container.encode(displays, forKey: .displays) }
     }
 }
 
@@ -80,7 +109,10 @@ public struct LayoutStore: Sendable {
                 ? try JSONDecoder().decode(GridLayoutDocument.self, from: data).converted(screenSize: screenSize)
                 : try JSONDecoder().decode(LayoutDocument.self, from: data)
             document.schemaVersion = LayoutDocument.currentSchemaVersion
-            for surface in Surface.allCases { document[surface].moveSharedAppearanceIntoTheme() }
+            // Only files from before themes: in a later one, what every widget shares is already the theme's.
+            if version < 3 {
+                for surface in Surface.allCases { document[surface].moveSharedAppearanceIntoTheme() }
+            }
             return .upgraded(document, from: version)
         } catch {
             return .unreadable(String(describing: error))

@@ -40,6 +40,7 @@ struct EditorCanvas: View {
     }
 
     private var surface: Surface { editor.surface }
+    private var target: LayoutTarget { editor.target }
 
     /// Drags are measured in the canvas, which stays put, rather than in the card being dragged, which moves.
     private static let coordinateSpace = "EditorCanvas"
@@ -50,6 +51,7 @@ struct EditorCanvas: View {
                 CanvasHeader(editor: editor)
                     .padding(.top, 14)
             }
+            DisplayBar(editor: editor)
             GeometryReader { proxy in
                 canvas(fitting: proxy.size)
             }
@@ -69,9 +71,13 @@ struct EditorCanvas: View {
         .focusEffectDisabled()
         .focused($isFocused)
         .onAppear { isFocused = true }
+        // A display that's unplugged can't be shown; back to the main one.
+        .onChange(of: layouts.displays) { _, displays in
+            if let display = editor.display, !displays.contains(where: { $0.id == display }) { editor.display = nil }
+        }
         .onKeyPress(keys: [.delete, .deleteForward]) { _ in
             guard let selection = editor.selection else { return .ignored }
-            layouts.removeWidget(selection, on: surface)
+            layouts.removeWidget(selection, on: target)
             editor.selection = nil
             return .handled
         }
@@ -148,12 +154,13 @@ struct EditorCanvas: View {
     // MARK: Canvas
 
     private func canvas(fitting available: CGSize) -> some View {
-        let screen = LayoutModel.mainScreenSize
+        let space = layouts.space(on: target)
+        let screen = space.size
         let scale = min(available.width / screen.width, available.height / screen.height)
-        let view = CanvasSpace(layout: layouts.shown(on: surface), space: layouts.space(on: surface), scale: scale)
+        let view = CanvasSpace(layout: layouts.shown(on: target), space: space, scale: scale)
 
         return ZStack(alignment: .topLeading) {
-            SurfaceBackdrop(surface: surface, space: view.space)
+            SurfaceBackdrop(surface: surface, space: view.space, display: target.display)
                 .frame(width: screen.width, height: screen.height)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: screen.width * scale, height: screen.height * scale, alignment: .topLeading)
@@ -294,7 +301,7 @@ struct EditorCanvas: View {
                 withAnimation(landing) {
                     if let target = target(of: final, view: view) {
                         // A drop slightly over something lands at the nearest place it fits.
-                        let moved = layouts.moveWidget(widget.id, to: view.space.center(of: target.frame), on: surface,
+                        let moved = layouts.moveWidget(widget.id, to: view.space.center(of: target.frame), on: editor.target,
                                                        reach: LayoutModel.dropReach)
                         editor.notice = moved ? nil : "There's no room there."
                     }
@@ -312,7 +319,7 @@ struct EditorCanvas: View {
         case .leftArrow: CGSize(width: -step, height: 0)
         default: CGSize(width: step, height: 0)
         }
-        if layouts.nudgeWidget(id, by: offset, on: surface) { editor.notice = nil }
+        if layouts.nudgeWidget(id, by: offset, on: target) { editor.notice = nil }
     }
 
     private func resizeGesture(_ widget: WidgetInstance, view: CanvasSpace) -> some Gesture {
@@ -322,7 +329,7 @@ struct EditorCanvas: View {
             }
             .onEnded { value in
                 let size = view.size(resizing: widget, by: shownDrag(of: widget.id)?.translation ?? value.translation)
-                let resized = layouts.resizeWidget(widget.id, to: size, on: surface)
+                let resized = layouts.resizeWidget(widget.id, to: size, on: target)
                 editor.notice = resized ? nil : "A \(size.displayName.lowercased()) widget doesn't fit there."
                 drag = nil
             }
@@ -336,7 +343,7 @@ struct EditorCanvas: View {
             return false
         }
         let point = CGPoint(x: location.x / scale, y: location.y / scale)
-        if let added = layouts.addWidget(kind, near: point, on: surface) {
+        if let added = layouts.addWidget(kind, near: point, on: target) {
             select(added.id)
             return true
         }
@@ -376,9 +383,9 @@ struct EditorCanvas: View {
     private func menu(for widget: WidgetInstance) -> some View {
         if let kind = WidgetCatalog.kind(widget.kind), kind.variants(for: widget.size).count > 1 {
             Picker("Layout", selection: Binding {
-                kind.variant(of: layouts.widget(widget.id, on: surface) ?? widget)
+                kind.variant(of: layouts.widget(widget.id, on: target) ?? widget)
             } set: { variant in
-                layouts.setVariant(variant, for: widget.id, on: surface)
+                layouts.setVariant(variant, for: widget.id, on: target)
             }) {
                 ForEach(kind.variants(for: widget.size)) { variant in
                     Text(variant.displayName).tag(variant.id)
@@ -387,7 +394,7 @@ struct EditorCanvas: View {
         }
         if let kind = WidgetCatalog.kind(widget.kind), kind.sizes.count > 1 {
             Picker("Size", selection: Binding {
-                layouts.widget(widget.id, on: surface)?.size ?? widget.size
+                layouts.widget(widget.id, on: target)?.size ?? widget.size
             } set: { size in
                 editor.setSize(size, of: widget.id, in: layouts)
             }) {
@@ -398,7 +405,7 @@ struct EditorCanvas: View {
         }
         Divider()
         Button("Remove", role: .destructive) {
-            layouts.removeWidget(widget.id, on: surface)
+            layouts.removeWidget(widget.id, on: target)
             if editor.selection == widget.id { editor.selection = nil }
         }
     }
@@ -482,10 +489,13 @@ struct LockScreenBackdrop: View {
     static let wallpaper = LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.32), Color(red: 0.04, green: 0.05, blue: 0.11)],
                                           startPoint: .top, endPoint: .bottom)
 
+    /// Whose wallpaper it shows; the main display's if `nil`.
+    var display: DisplayID?
+
     var body: some View {
         ZStack {
             // Since macOS 14 the lock screen shows the desktop's wallpaper.
-            WallpaperView()
+            WallpaperView(display: display)
             VStack(spacing: 0) {
                 Text(.now, format: .dateTime.weekday(.wide).day().month(.wide))
                     .font(.system(size: 22, weight: .semibold))

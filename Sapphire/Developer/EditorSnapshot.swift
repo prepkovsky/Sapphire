@@ -17,6 +17,11 @@ final class EditorSnapshot: NSObject {
         var surface: Surface?
         var selectsWidget: Bool?
         var surfaceSettings: Bool?
+        /// A display's UUID, or `pretend-display` for `PretendDisplay`. The main display if left out.
+        var display: String?
+        /// Gives that display widgets of its own on the surface first, as the display bar's button does. This
+        /// changes the real layout, so copy `layouts.json` first and put it back after, with Sapphire quit.
+        var givesOwnLayout: Bool?
         var width: Double?
         var height: Double?
         var dumpsViews: Bool?
@@ -52,8 +57,15 @@ final class EditorSnapshot: NSObject {
     private func take(_ request: Request) async {
         let model = EditorModel()
         model.surface = request.surface ?? .lockScreen
+        layouts.displaysChanged()
+        if let display = request.display.map(DisplayID.init(rawValue:)) {
+            model.display = display
+            if request.givesOwnLayout == true, let info = layouts.displays.first(where: { $0.id == display }) {
+                layouts.giveOwnLayout(to: info, on: model.surface)
+            }
+        }
         if request.selectsWidget == true {
-            model.selection = layouts.document[model.surface].widgets.first?.id
+            model.selection = layouts.document.layout(for: model.target).widgets.first?.id
             if request.surfaceSettings == true { model.showsSurfaceSettings = true }
         }
         let size = NSSize(width: request.width ?? 1280, height: request.height ?? 800)

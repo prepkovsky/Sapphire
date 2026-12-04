@@ -53,7 +53,7 @@ struct ThemeSettings: View {
         } footer: {
             Explanation("Standard keeps each widget's own mix of fonts, such as rounded figures beside plain text. Monochrome turns widgets black and white, on neutral glass.")
         }
-        let own = layouts.document[surface].widgets.filter(\.hasOwnAppearance).count
+        let own = layouts.document.allWidgets(on: surface).filter(\.hasOwnAppearance).count
         if own > 0 {
             Section {
                 Button("Use Theme for All Widgets") {

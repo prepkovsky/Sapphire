@@ -26,10 +26,11 @@ final class Sharing {
         let content: Content
     }
 
-    /// What the layouts were before a setup was used, by surface.
+    /// What the layouts were before a setup was used on `surfaces`, on every display.
     struct Replaced {
         let setupName: String
-        let layouts: [Surface: SurfaceLayout]
+        let surfaces: [Surface]
+        let document: LayoutDocument
     }
 
     /// The file being looked at in the editor's import sheet.
@@ -140,19 +141,19 @@ final class Sharing {
 
     /// Puts the setup on `surfaces` in place of what's there, keeping that to put back.
     func use(_ setup: Setup, on surfaces: [Surface]) {
-        var before: [Surface: SurfaceLayout] = [:]
-        for surface in surfaces {
+        let before = layouts.document
+        let used = surfaces.filter { setup.layouts[$0] != nil }
+        for surface in used {
             guard let layout = setup.layouts[surface] else { continue }
-            before[surface] = layouts.document[surface]
             layouts.replace(surface, with: layout)
         }
-        guard !before.isEmpty else { return }
-        replaced = Replaced(setupName: setup.name, layouts: before)
+        guard !used.isEmpty else { return }
+        replaced = Replaced(setupName: setup.name, surfaces: used, document: before)
     }
 
     func putBack() {
         guard let replaced else { return }
-        for (surface, layout) in replaced.layouts { layouts.restore(surface, to: layout) }
+        for surface in replaced.surfaces { layouts.restore(surface, from: replaced.document) }
         self.replaced = nil
     }
 

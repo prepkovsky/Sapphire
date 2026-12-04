@@ -10,9 +10,12 @@ final class LayoutModel {
     /// Set when `layouts.json` came from a newer Sapphire. Changes then stay in memory, so going back a version
     /// never wipes the newer layout.
     private(set) var isReadOnly = false
+    /// The displays connected now, the main one first, kept up to date for the editor.
+    private(set) var displays = DisplayInfo.connected
 
     @ObservationIgnored private let store: LayoutStore
     @ObservationIgnored private var handlers: [(Surface) -> Void] = []
+    @ObservationIgnored private var screenObserver: NSObjectProtocol?
     private static let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "Layouts")
 
     init(store: LayoutStore = .standard) {
@@ -42,6 +45,15 @@ final class LayoutModel {
             }
         }
         if let upgradedFrom { finishUpgrade(from: upgradedFrom) }
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.displaysChanged() }
+        }
+    }
+
+    func displaysChanged() {
+        let connected = DisplayInfo.connected
+        if connected != displays { displays = connected }
     }
 
     /// Keeps a copy of the old file, then saves the converted layout over it. Without a copy, nothing is saved.
@@ -61,27 +73,51 @@ final class LayoutModel {
         handlers.append(handler)
     }
 
-    /// Applies `change`, which returns whether it changed anything, then saves and tells the surfaces.
+    /// Applies `change` to the layout `target` shows, which returns whether it changed anything, then saves and
+    /// tells the surfaces.
     @discardableResult
-    func update(_ surface: Surface, _ change: (inout SurfaceLayout) -> Bool) -> Bool {
-        var layout = document[surface]
-        guard change(&layout), layout != document[surface] else { return false }
-        document[surface] = layout
-        save()
-        for handler in handlers { handler(surface) }
+    func update(_ target: LayoutTarget, _ change: (inout SurfaceLayout) -> Bool) -> Bool {
+        let before = document.layout(for: target)
+        var layout = before
+        guard change(&layout), layout != before else { return false }
+        document.setLayout(layout, for: target)
+        didChange(target.surface)
         return true
     }
 
-    /// The main display as widgets are placed on it: on the lock screen, with the clock and login kept clear, and
-    /// on the desktop, the menu bar and the Dock. Other displays nudge or leave out whatever doesn't fit when they
-    /// show the layout.
-    func space(on surface: Surface) -> LayoutSpace {
-        Self.mainScreen?.layoutSpace(for: surface) ?? LayoutSpace(size: Self.mainScreenSize)
+    /// For changes to a surface on every display at once, such as giving a display widgets of its own.
+    func updateDocument(_ surface: Surface, _ change: (inout LayoutDocument) -> Void) {
+        var changed = document
+        change(&changed)
+        guard changed != document else { return }
+        document = changed
+        didChange(surface)
     }
 
-    /// The surface's widgets where the main display shows them.
-    func shown(on surface: Surface) -> SurfaceLayout {
-        document[surface].shown(in: space(on: surface))
+    private func didChange(_ surface: Surface) {
+        save()
+        for handler in handlers { handler(surface) }
+    }
+
+    /// The display as widgets are placed on it: on the lock screen, with the clock and login kept clear, and on the
+    /// desktop, the menu bar and the Dock. The main display's for the shared layout, which other displays nudge or
+    /// leave out whatever doesn't fit when they show it.
+    func space(on target: LayoutTarget) -> LayoutSpace {
+        // Read first, so views that ask are drawn again when displays change.
+        let known = displays
+        if let display = target.display {
+            // The screen itself, in case this hears of a change after whoever is asking.
+            if let screen = NSScreen.screens.first(where: { $0.displayID == display }) {
+                return screen.layoutSpace(for: target.surface)
+            }
+            if let space = known.first(where: { $0.id == display })?.spaces[target.surface] { return space }
+        }
+        return Self.mainScreen?.layoutSpace(for: target.surface) ?? LayoutSpace(size: Self.mainScreenSize)
+    }
+
+    /// The widgets `target` shows, where its display shows them.
+    func shown(on target: LayoutTarget) -> SurfaceLayout {
+        document.layout(for: target).shown(in: space(on: target))
     }
 
     static var mainScreenSize: CGSize {
@@ -92,6 +128,10 @@ final class LayoutModel {
     /// from display to display.
     static var mainScreen: NSScreen? {
         NSScreen.screens.first
+    }
+
+    static var mainDisplayID: DisplayID? {
+        mainScreen?.displayID
     }
 
     private func save() {

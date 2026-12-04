@@ -12,6 +12,19 @@ final class EditorModel {
             notice = nil
         }
     }
+    /// The display being shown, `nil` for the main one. Its own widgets if it has them, otherwise the shared ones.
+    var display: DisplayID? {
+        didSet {
+            guard display != oldValue else { return }
+            selection = nil
+            notice = nil
+        }
+    }
+
+    /// What the canvas and the inspector show and change.
+    var target: LayoutTarget {
+        LayoutTarget(surface: surface, display: display ?? LayoutModel.mainDisplayID)
+    }
     var selection: WidgetInstance.ID? {
         didSet {
             // Picking a widget shows its settings, even if the surface's were showing.
@@ -29,11 +42,11 @@ final class EditorModel {
     /// Gives a widget a new size, keeping its top-left corner where it is: if the new size would cover the clock,
     /// the login or another widget, it shifts as little as it can.
     func setSize(_ size: WidgetSize, of id: WidgetInstance.ID, in layouts: LayoutModel) {
-        guard let widget = layouts.widget(id, on: surface), widget.size != size else { return }
+        guard let widget = layouts.widget(id, on: target), widget.size != size else { return }
         let corner = sizeAnchor.flatMap { $0.id == id && $0.placed == widget.center ? $0.corner : nil }
-            ?? layouts.space(on: surface).frame(of: widget).origin
-        guard layouts.resizeWidget(id, to: size, corner: corner, on: surface),
-              let resized = layouts.widget(id, on: surface)
+            ?? layouts.space(on: target).frame(of: widget).origin
+        guard layouts.resizeWidget(id, to: size, corner: corner, on: target),
+              let resized = layouts.widget(id, on: target)
         else {
             notice = "There's no room for a \(size.displayName.lowercased()) widget."
             return

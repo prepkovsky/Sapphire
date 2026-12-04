@@ -7,7 +7,7 @@ struct LayoutPicker: View {
     @Environment(LayoutModel.self) private var layouts
     let widget: WidgetInstance
     let kind: WidgetKind
-    let surface: Surface
+    let target: LayoutTarget
     let theme: Theme
 
     var body: some View {
@@ -18,10 +18,10 @@ struct LayoutPicker: View {
             ForEach(kind.variants(for: widget.size)) { variant in
                 let isPicked = variant.id == picked
                 Button {
-                    layouts.setVariant(variant.id, for: widget.id, on: surface)
+                    layouts.setVariant(variant.id, for: widget.id, on: target)
                 } label: {
                     VStack(spacing: 6) {
-                        WidgetThumbnail(widget: widget.withVariant(variant.id), theme: theme, surface: surface, naturalSize: size)
+                        WidgetThumbnail(widget: widget.withVariant(variant.id), theme: theme, surface: target.surface, naturalSize: size)
                             .padding(6)
                             .background { WallpaperView().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) }
                             .overlay {

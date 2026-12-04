@@ -12,7 +12,7 @@ struct WidgetInspector: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
-        let selected = editor.selection.flatMap { layouts.widget($0, on: editor.surface) }
+        let selected = editor.selection.flatMap { layouts.widget($0, on: editor.target) }
         VStack(spacing: 0) {
             if let selected {
                 // The whole surface's settings stay a click away while a widget is selected.
@@ -58,12 +58,12 @@ struct WidgetInspector: View {
             case .lockScreen:
                 Section("Lock Screen") {
                     Toggle("Show widgets", isOn: $lockScreen.isEnabled)
-                    LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+                    LabeledContent("Widgets", value: "\(layouts.document.layout(for: editor.target).widgets.count)")
                 }
             case .desktop:
                 Section {
                     Toggle("Show widgets", isOn: $desktop.isEnabled)
-                    LabeledContent("Widgets", value: "\(layouts.document[editor.surface].widgets.count)")
+                    LabeledContent("Widgets", value: "\(layouts.document.layout(for: editor.target).widgets.count)")
                 } header: {
                     Text("Desktop")
                 } footer: {
@@ -117,7 +117,7 @@ struct WidgetInspector: View {
             if let kind, kind.sizes.count > 1 {
                 Section("Size") {
                     Picker("Size", selection: Binding {
-                        layouts.widget(widget.id, on: editor.surface)?.size ?? widget.size
+                        layouts.widget(widget.id, on: editor.target)?.size ?? widget.size
                     } set: { size in
                         editor.setSize(size, of: widget.id, in: layouts)
                     }) {
@@ -131,7 +131,7 @@ struct WidgetInspector: View {
             }
             if let kind, kind.variants(for: widget.size).count > 1 {
                 Section {
-                    LayoutPicker(widget: widget, kind: kind, surface: editor.surface, theme: theme)
+                    LayoutPicker(widget: widget, kind: kind, target: editor.target, theme: theme)
                 } header: {
                     Text("Layout")
                 } footer: {
@@ -140,11 +140,11 @@ struct WidgetInspector: View {
             }
             Section {
                 BackgroundEditor(background: widget.background ?? theme.background, colorsDisabled: appearance.isMonochrome) { background in
-                    layouts.setBackground(background, for: widget.id, on: editor.surface)
+                    layouts.setBackground(background, for: widget.id, on: editor.target)
                 }
                 if widget.background != nil {
                     Button("Use Theme's Background") {
-                        layouts.setBackground(nil, for: widget.id, on: editor.surface)
+                        layouts.setBackground(nil, for: widget.id, on: editor.target)
                     }
                 }
             } header: {
@@ -161,11 +161,11 @@ struct WidgetInspector: View {
             shapeSection(for: widget, appearance: appearance)
             Section {
                 FontPicker(selection: appearance.font) { font in
-                    layouts.setFont(font, for: widget.id, on: editor.surface)
+                    layouts.setFont(font, for: widget.id, on: editor.target)
                 }
                 if widget.font != nil {
                     Button("Use Theme's Font") {
-                        layouts.setFont(nil, for: widget.id, on: editor.surface)
+                        layouts.setFont(nil, for: widget.id, on: editor.target)
                     }
                 }
             } header: {
@@ -178,11 +178,11 @@ struct WidgetInspector: View {
                 Toggle("Monochrome", isOn: Binding {
                     appearance.isMonochrome
                 } set: { isOn in
-                    layouts.setMonochrome(isOn, for: widget.id, on: editor.surface)
+                    layouts.setMonochrome(isOn, for: widget.id, on: editor.target)
                 })
                 if widget.isMonochrome != nil {
                     Button("Use Theme's Setting") {
-                        layouts.setMonochrome(nil, for: widget.id, on: editor.surface)
+                        layouts.setMonochrome(nil, for: widget.id, on: editor.target)
                     }
                 }
             } footer: {
@@ -190,13 +190,13 @@ struct WidgetInspector: View {
                      + (widget.isMonochrome == nil ? " From the theme." : ""))
             }
             options(for: widget)
-            WidgetOptionsSections(widget: widget, surface: editor.surface)
+            WidgetOptionsSections(widget: widget, target: editor.target)
             if editor.surface == .lockScreen, let kind {
                 privacySection(for: widget, kind: kind)
             }
             Section {
                 Button("Remove Widget", role: .destructive) {
-                    layouts.removeWidget(widget.id, on: editor.surface)
+                    layouts.removeWidget(widget.id, on: editor.target)
                     editor.selection = nil
                 }
             }
@@ -223,16 +223,16 @@ struct WidgetInspector: View {
         }
         return Section {
             CornerSlider(radius: appearance.cornerRadius) { radius in
-                layouts.setCornerRadius(radius, for: widget.id, on: editor.surface)
+                layouts.setCornerRadius(radius, for: widget.id, on: editor.target)
             }
             // Shows the shadow as drawn, which neutral glass always has and no background never does.
             Toggle("Shadow", isOn: Binding { appearance.castsShadow } set: { hasShadow in
-                layouts.setShadow(hasShadow, for: widget.id, on: editor.surface)
+                layouts.setShadow(hasShadow, for: widget.id, on: editor.target)
             })
             .disabled(appearance.background.style == .none || appearance.background.isNeutralGlass)
             if widget.cornerRadius != nil || widget.hasShadow != nil {
                 Button("Use Theme's Shape") {
-                    layouts.useThemeShape(for: widget.id, on: editor.surface)
+                    layouts.useThemeShape(for: widget.id, on: editor.target)
                 }
             }
         } header: {
@@ -249,27 +249,27 @@ struct WidgetInspector: View {
         case NowPlayingWidget.kind:
             Section {
                 Toggle("Hide when nothing is playing", isOn: Binding {
-                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).hidesWhenEmpty } ?? false
+                    layouts.widget(widget.id, on: editor.target).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).hidesWhenEmpty } ?? false
                 } set: { hides in
-                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.hidesWhenEmpty = hides }
+                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.target) { $0.hidesWhenEmpty = hides }
                 })
             } footer: {
                 Explanation("Hides when no app has a song or video loaded, for example after quitting Spotify or closing the YouTube tab, and comes back when one plays. A paused song keeps it, so you can play it again.")
             }
             Section {
                 Toggle("Playing bars", isOn: Binding {
-                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).showsPlayingBars } ?? true
+                    layouts.widget(widget.id, on: editor.target).map { LayoutModel.options(of: $0, as: NowPlayingWidget.self).showsPlayingBars } ?? true
                 } set: { shows in
-                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.surface) { $0.showsPlayingBars = shows }
+                    layouts.updateOptions(of: widget.id, as: NowPlayingWidget.self, on: editor.target) { $0.showsPlayingBars = shows }
                 })
             } footer: {
                 Explanation("Little bars in the corner that bounce while something plays and rest when it's paused.")
             }
             Section {
                 Toggle("Lyrics", isOn: Binding {
-                    layouts.widget(widget.id, on: editor.surface).map(LayoutModel.showsLyrics) ?? false
+                    layouts.widget(widget.id, on: editor.target).map(LayoutModel.showsLyrics) ?? false
                 } set: { shows in
-                    layouts.setShowsLyrics(shows, for: widget.id, on: editor.surface)
+                    layouts.setShowsLyrics(shows, for: widget.id, on: editor.target)
                 })
                 .disabled(!LayoutModel.hasRoomForLyrics(widget))
             } footer: {
@@ -278,14 +278,14 @@ struct WidgetInspector: View {
                      : "Shows the line being sung. Lyrics come from LRCLIB (lrclib.net), which receives each new song's title, artist, album and length.")
             }
         case SystemStatsWidget.kind:
-            let current = layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: SystemStatsWidget.self) }
+            let current = layouts.widget(widget.id, on: editor.target).map { LayoutModel.options(of: $0, as: SystemStatsWidget.self) }
                 ?? SystemStatsWidget.defaultOptions
             Section {
                 ForEach(SystemMetric.allCases, id: \.self) { metric in
                     Toggle(metric.displayName, isOn: Binding {
                         current.shows(metric)
                     } set: { shows in
-                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.surface) { $0.setShows(shows, metric) }
+                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.target) { $0.setShows(shows, metric) }
                     })
                     // Something always has to show.
                     .disabled(current.shows(metric) && current.metrics == [metric])
@@ -300,7 +300,7 @@ struct WidgetInspector: View {
                     Toggle("Network speed in bits", isOn: Binding {
                         current.showsBits
                     } set: { inBits in
-                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.surface) { $0.showsBits = inBits }
+                        layouts.updateOptions(of: widget.id, as: SystemStatsWidget.self, on: editor.target) { $0.showsBits = inBits }
                     })
                 } footer: {
                     Explanation("Mb/s, as internet plans and speed tests give speeds, rather than MB/s.")
@@ -309,9 +309,9 @@ struct WidgetInspector: View {
         case ClockWidget.kind:
             Section {
                 Toggle("Show seconds", isOn: Binding {
-                    layouts.widget(widget.id, on: editor.surface).map { LayoutModel.options(of: $0, as: ClockWidget.self).showsSeconds } ?? false
+                    layouts.widget(widget.id, on: editor.target).map { LayoutModel.options(of: $0, as: ClockWidget.self).showsSeconds } ?? false
                 } set: { shows in
-                    layouts.updateOptions(of: widget.id, as: ClockWidget.self, on: editor.surface) { $0.showsSeconds = shows }
+                    layouts.updateOptions(of: widget.id, as: ClockWidget.self, on: editor.target) { $0.showsSeconds = shows }
                 })
             }
         default:
@@ -339,10 +339,10 @@ struct WidgetInspector: View {
 
     private func privacyBinding(for widget: WidgetInstance, default defaultPrivacy: PrivacyLevel) -> Binding<PrivacyLevel> {
         Binding {
-            layouts.widget(widget.id, on: editor.surface)?.privacy ?? defaultPrivacy
+            layouts.widget(widget.id, on: editor.target)?.privacy ?? defaultPrivacy
         } set: { privacy in
             // The default is stored as `nil`, so the widget follows it if it ever changes.
-            layouts.setPrivacy(privacy == defaultPrivacy ? nil : privacy, for: widget.id, on: editor.surface)
+            layouts.setPrivacy(privacy == defaultPrivacy ? nil : privacy, for: widget.id, on: editor.target)
         }
     }
 }

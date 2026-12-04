@@ -221,7 +221,7 @@ struct SetupMap: View {
 
     var body: some View {
         let screen = LayoutModel.mainScreenSize
-        let space = layouts.space(on: surface)
+        let space = layouts.space(on: LayoutTarget(surface: surface))
         let shown = layout.shown(in: space)
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {

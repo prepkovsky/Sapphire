@@ -48,10 +48,7 @@ final class AppServices {
     /// one a newer version wrote, which may hold widgets this one can't see.
     private func removeUnusedPhotos() {
         guard !layouts.isReadOnly else { return }
-        let albums = Set(Surface.allCases
-            .flatMap { layouts.document[$0].widgets }
-            .filter { $0.kind == PhotoFrameWidget.kind }
-            .compactMap { LayoutModel.options(of: $0, as: PhotoFrameWidget.self).album })
+        let albums = layouts.photoAlbumsInUse()
         Task.detached(priority: .background) { PhotoAlbum.removeAlbums(except: albums) }
     }
 

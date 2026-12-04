@@ -2,9 +2,12 @@ import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// The main display's wallpaper, filling the space it's given, or a stand-in while it's read or if it can't be.
+/// A display's wallpaper, the main one's unless given, filling the space it's given, or a stand-in while it's read
+/// or if it can't be.
 struct WallpaperView: View {
-    @State private var wallpaper = DesktopWallpaper.shared
+    var display: DisplayID?
+
+    private var wallpaper: DesktopWallpaper { DesktopWallpaper.of(display) }
 
     var body: some View {
         Color.clear
@@ -18,7 +21,7 @@ struct WallpaperView: View {
                 }
             }
             .clipped()
-            .task { await wallpaper.load() }
+            .task(id: display) { await wallpaper.load() }
     }
 }
 
@@ -59,7 +62,7 @@ struct CanvasHeader: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
-        let layout = layouts.document[editor.surface]
+        let layout = layouts.document.layout(for: editor.target)
         let kinds = layout.widgets.compactMap { WidgetCatalog.kind($0.kind) }
         HStack(spacing: 12) {
             HStack(spacing: 8) {

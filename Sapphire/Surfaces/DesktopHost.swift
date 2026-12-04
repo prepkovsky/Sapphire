@@ -93,8 +93,8 @@ final class DesktopHost {
 
     /// Every widget to show, on every screen, with its window's frame.
     private func plan() -> [(widget: WidgetInstance, screen: NSScreen, windowFrame: CGRect)] {
-        let layout = layouts.document.desktop
-        return NSScreen.screens.flatMap { screen in
+        NSScreen.screens.flatMap { screen in
+            let layout = layouts.document.layout(for: screen.layoutTarget(for: .desktop))
             let screenSpace = screen.layoutSpace(for: .desktop)
             let placed = layout.shown(in: screenSpace)
             if placed.widgets.count < layout.widgets.count {

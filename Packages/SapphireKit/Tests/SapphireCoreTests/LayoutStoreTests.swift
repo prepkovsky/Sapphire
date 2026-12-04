@@ -136,10 +136,43 @@ struct LayoutStoreTests {
         #expect(desktop.widgets.map { desktop.theme.appearance(of: $0).isMonochrome } == [false, true])
         #expect(desktop.widgets[1].background?.style == .solid)
         #expect(desktop.theme.appearance(of: desktop.widgets[0]).background == .standard)
-        // Saved and read again, it's version 3 as it is.
+        // Saved and read again, it's the current version as it is.
         try store.save(upgraded)
         guard case .loaded(let loaded) = store.load(screenSize: screen) else { Issue.record("expected .loaded"); return }
         #expect(loaded == upgraded)
+    }
+
+    @Test func upgradesAThemedFileWithoutTouchingItsThemes() throws {
+        // Every widget follows the theme, which a version 2 file's upgrade would read as all of them sharing
+        // the standard font.
+        let file = #"""
+        {"schemaVersion": 3,
+         "lockScreen": {"theme": {"font": "serif", "cornerRadius": 30},
+                        "widgets": [{"id": "00000000-0000-0000-0000-000000000001", "kind": "clock", "size": "small",
+                                     "center": {"x": 0.5, "y": 0.5}}]},
+         "desktop": {"widgets": []}}
+        """#
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(file.utf8).write(to: store.fileURL)
+        guard case .upgraded(let upgraded, from: 3) = store.load(screenSize: screen) else {
+            Issue.record("expected .upgraded from 3"); return
+        }
+        #expect(upgraded.lockScreen.theme == Theme(cornerRadius: 30, font: .serif))
+        #expect(upgraded.displays.isEmpty)
+    }
+
+    @Test func savesDisplaysOfTheirOwn() throws {
+        var withDisplays = document
+        let studio = DisplayID(rawValue: "37D8832A-2D66-02CA-B9F7-8F30A301B230")
+        withDisplays.giveOwnLayout(to: studio, named: "Studio Display", on: .desktop)
+        try store.save(withDisplays)
+        guard case .loaded(let loaded) = store.load(screenSize: screen) else { Issue.record("expected .loaded"); return }
+        #expect(loaded == withDisplays)
+        #expect(loaded.displays.first?.name == "Studio Display")
+        // A file with no display of its own leaves the key out.
+        try store.save(document)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: store.fileURL)) as? [String: Any])
+        #expect(object["displays"] == nil)
     }
 
     @Test func backsUpTheOldFileOnce() throws {
