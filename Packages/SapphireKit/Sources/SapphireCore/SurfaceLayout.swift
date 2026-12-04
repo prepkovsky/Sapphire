@@ -186,10 +186,24 @@ public struct SurfaceLayout: Hashable, Sendable {
         widgets[index].font = font
     }
 
-    /// Every widget takes the theme's background, font and monochrome again.
+    /// The widget's own corners, in points. `nil` goes back to the theme's.
+    public mutating func setCornerRadius(_ radius: Double?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].cornerRadius = radius
+    }
+
+    /// `nil` goes back to the theme's.
+    public mutating func setShadow(_ hasShadow: Bool?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].hasShadow = hasShadow
+    }
+
+    /// Every widget takes the theme's whole look again.
     public mutating func useThemeForAllWidgets() {
         for index in widgets.indices {
             widgets[index].background = nil
+            widgets[index].cornerRadius = nil
+            widgets[index].hasShadow = nil
             widgets[index].font = nil
             widgets[index].isMonochrome = nil
         }

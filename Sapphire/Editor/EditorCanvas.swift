@@ -35,6 +35,8 @@ struct EditorCanvas: View {
         var frame: CGRect
         var fits: Bool
         var guides: SnapResult
+        /// The widget's corners, at the canvas's scale.
+        var cornerRadius: CGFloat
     }
 
     private var surface: Surface { editor.surface }
@@ -206,7 +208,7 @@ struct EditorCanvas: View {
         let canvas = view.scaled(view.space.bounds)
         return ZStack(alignment: .topLeading) {
             if drag?.kind == .resize {
-                Self.outline(fits: target.fits, cornerRadius: view.cornerRadius)
+                Self.outline(fits: target.fits, cornerRadius: target.cornerRadius)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
             }
@@ -233,6 +235,7 @@ struct EditorCanvas: View {
         let frame = view.scaled(view.space.frame(of: widget))
         let place = moving.map { view.scaled($0.frame).origin } ?? frame.origin
         let isSelected = editor.selection == widget.id
+        let cornerRadius = view.cornerRadius(of: widget)
         return ZStack(alignment: .bottomTrailing) {
             CanvasWidget(widget: widget, theme: view.layout.theme, surface: surface, size: frame.size, scale: view.scale)
                 .equatable()
@@ -256,10 +259,10 @@ struct EditorCanvas: View {
         .frame(width: frame.width, height: frame.height)
         .overlay {
             ZStack {
-                RoundedRectangle(cornerRadius: view.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
                 if let moving, !moving.fits {
-                    Self.outline(fits: false, cornerRadius: view.cornerRadius)
+                    Self.outline(fits: false, cornerRadius: cornerRadius)
                 }
             }
             .allowsHitTesting(false)
@@ -361,11 +364,11 @@ struct EditorCanvas: View {
             let moved = start.offsetBy(dx: (drag.translation.width / view.scale).rounded(),
                                        dy: (drag.translation.height / view.scale).rounded())
             let (snapped, fits) = view.layout.dragTarget(for: widget.id, at: moved, in: view.space, snapping: drag.snaps)
-            return Target(frame: snapped.frame, fits: fits, guides: snapped)
+            return Target(frame: snapped.frame, fits: fits, guides: snapped, cornerRadius: view.cornerRadius(of: widget))
         case .resize:
             let frame = CGRect(origin: start.origin, size: view.size(resizing: widget, by: drag.translation).points)
             return Target(frame: frame, fits: view.layout.canPlace(frame, in: view.space, ignoring: widget.id),
-                          guides: SnapResult(frame: frame))
+                          guides: SnapResult(frame: frame), cornerRadius: view.cornerRadius(of: widget))
         }
     }
 
@@ -448,8 +451,10 @@ private struct CanvasSpace {
     let space: LayoutSpace
     let scale: CGFloat
 
-    /// The widgets' corners at the canvas's scale.
-    var cornerRadius: CGFloat { layout.theme.cornerRadius * scale }
+    /// The widget's corners at the canvas's scale: its own, or the theme's.
+    func cornerRadius(of widget: WidgetInstance) -> CGFloat {
+        layout.theme.appearance(of: widget).cornerRadius * scale
+    }
 
     func scaled(_ rect: CGRect) -> CGRect {
         CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)

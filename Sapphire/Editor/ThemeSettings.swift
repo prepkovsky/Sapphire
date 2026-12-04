@@ -31,23 +31,15 @@ struct ThemeSettings: View {
                  : theme.background.style.summary + (theme.background.hasColor ? theme.background.tintSource.summary : ""))
         }
         Section("Shape") {
-            LabeledContent {
-                HStack {
-                    Slider(value: Binding { theme.cornerRadius } set: { radius in
-                        layouts.updateTheme(on: surface) { $0.cornerRadius = radius.rounded() }
-                    }, in: Theme.cornerRadiusRange)
-                    Text("\(Int(theme.cornerRadius)) pt")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
-                }
-            } label: {
-                Text("Corners")
+            CornerSlider(radius: theme.cornerRadius) { radius in
+                layouts.updateTheme(on: surface) { $0.cornerRadius = radius }
             }
-            Toggle("Shadow", isOn: Binding { theme.hasShadow } set: { hasShadow in
+            // Monochrome widgets are neutral glass, which always casts a shadow.
+            let alwaysShadowed = theme.isMonochrome && theme.background.style != .none
+            Toggle("Shadow", isOn: Binding { theme.hasShadow || alwaysShadowed } set: { hasShadow in
                 layouts.updateTheme(on: surface) { $0.hasShadow = hasShadow }
             })
-            .disabled(theme.background.style == .none)
+            .disabled(theme.background.style == .none || alwaysShadowed)
         }
         Section {
             FontPicker(selection: theme.font) { font in
@@ -69,8 +61,8 @@ struct ThemeSettings: View {
                 }
             } footer: {
                 Text(own == 1
-                     ? "One widget has its own background, font or monochrome, which goes before the theme's."
-                     : "\(own) widgets have their own background, font or monochrome, which go before the theme's.")
+                     ? "One widget has its own background, corners, shadow, font or monochrome, which goes before the theme's."
+                     : "\(own) widgets have their own background, corners, shadow, font or monochrome, which go before the theme's.")
             }
         }
     }

@@ -15,8 +15,14 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
     /// The layout picked for each size, by the widget's own name for it. A size without one uses the widget's
     /// first layout for that size, so each size keeps its own choice.
     public var variants: [WidgetSize: String]
-    /// The widget's own background, font and monochrome. `nil` takes the surface's theme's (see `Theme.appearance(of:)`).
+    /// The widget's own background, corners, shadow, font and monochrome. `nil` takes the surface's theme's (see
+    /// `Theme.appearance(of:)`).
     public var background: WidgetBackground?
+    /// In points, within `Theme.cornerRadiusRange`.
+    public var cornerRadius: Double? {
+        didSet { cornerRadius = cornerRadius.map(Theme.clampedCornerRadius) }
+    }
+    public var hasShadow: Bool?
     public var font: WidgetFont?
     /// Black and white: artwork goes grey and coloured accents take the text's colour. The background keeps its own.
     public var isMonochrome: Bool?
@@ -30,6 +36,8 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         privacy: PrivacyLevel? = nil,
         variants: [WidgetSize: String] = [:],
         background: WidgetBackground? = nil,
+        cornerRadius: Double? = nil,
+        hasShadow: Bool? = nil,
         isMonochrome: Bool? = nil,
         font: WidgetFont? = nil
     ) {
@@ -41,6 +49,8 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         self.privacy = privacy
         self.variants = variants
         self.background = background
+        self.cornerRadius = cornerRadius.map(Theme.clampedCornerRadius)
+        self.hasShadow = hasShadow
         self.isMonochrome = isMonochrome
         self.font = font
     }
@@ -56,9 +66,9 @@ public enum WidgetFont: String, CaseIterable, Sendable {
 }
 
 extension WidgetInstance {
-    /// Whether the widget has a background, font or monochrome of its own rather than its theme's.
+    /// Whether the widget has a background, corners, shadow, font or monochrome of its own rather than its theme's.
     public var hasOwnAppearance: Bool {
-        background != nil || font != nil || isMonochrome != nil
+        background != nil || cornerRadius != nil || hasShadow != nil || font != nil || isMonochrome != nil
     }
 
     /// The same widget somewhere else, for comparing two widgets apart from where they are.
@@ -75,7 +85,8 @@ extension RelativePoint {
 
 extension WidgetInstance {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, size, center, options, privacy, variants, background, font
+        case id, kind, size, center, options, privacy, variants, background, cornerRadius, font
+        case hasShadow = "shadow"
         case isMonochrome = "monochrome"
     }
 
@@ -94,6 +105,8 @@ extension WidgetInstance {
             WidgetSize(rawValue: key).map { ($0, value) }
         })
         background = try container.decodeIfPresent(WidgetBackground.self, forKey: .background)
+        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius).map(Theme.clampedCornerRadius)
+        hasShadow = try container.decodeIfPresent(Bool.self, forKey: .hasShadow)
         isMonochrome = try container.decodeIfPresent(Bool.self, forKey: .isMonochrome)
         // A font this version doesn't know is drawn as the theme's, rather than failing the whole file.
         font = (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) }
@@ -111,6 +124,8 @@ extension WidgetInstance {
             try container.encode(Dictionary(uniqueKeysWithValues: variants.map { ($0.key.rawValue, $0.value) }), forKey: .variants)
         }
         try container.encodeIfPresent(background, forKey: .background)
+        try container.encodeIfPresent(cornerRadius, forKey: .cornerRadius)
+        try container.encodeIfPresent(hasShadow, forKey: .hasShadow)
         try container.encodeIfPresent(isMonochrome, forKey: .isMonochrome)
         try container.encodeIfPresent(font?.rawValue, forKey: .font)
     }

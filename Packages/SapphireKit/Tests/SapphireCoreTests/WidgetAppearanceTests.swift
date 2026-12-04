@@ -101,6 +101,52 @@ struct WidgetAppearanceTests {
         #expect(loaded.kind == "clock")
     }
 
+    @Test func savesCornersAndShadowOnlyWhenTheWidgetHasItsOwn() throws {
+        var widget = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5))
+        let plain = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any])
+        #expect(plain["cornerRadius"] == nil)
+        #expect(plain["shadow"] == nil)
+        #expect(!widget.hasOwnAppearance)
+        // Square corners and no shadow are saved too, under a theme that has them.
+        widget.cornerRadius = 0
+        widget.hasShadow = false
+        #expect(widget.hasOwnAppearance)
+        let data = try JSONEncoder().encode(widget)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["cornerRadius"] as? Double == 0)
+        #expect(object["shadow"] as? Bool == false)
+        #expect(try JSONDecoder().decode(WidgetInstance.self, from: data) == widget)
+    }
+
+    @Test func keepsAWidgetsCornersInRange() throws {
+        var widget = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5), cornerRadius: 400)
+        #expect(widget.cornerRadius == Theme.cornerRadiusRange.upperBound)
+        widget.cornerRadius = -3
+        #expect(widget.cornerRadius == 0)
+        widget.cornerRadius = nil
+        #expect(widget.cornerRadius == nil)
+        // A file edited by hand.
+        let edited = try decode(#"""
+        {"id": "00000000-0000-0000-0000-000000000001", "kind": "clock", "size": "small",
+         "center": {"x": 0.5, "y": 0.5}, "cornerRadius": 90}
+        """#)
+        #expect(edited.cornerRadius == Theme.cornerRadiusRange.upperBound)
+    }
+
+    @Test func useThemeForAllWidgetsClearsEveryPartOfTheirOwnLook() {
+        let clock = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.2, y: 0.3),
+                                   background: WidgetBackground(style: .solid), cornerRadius: 4, hasShadow: true,
+                                   isMonochrome: true, font: .serif)
+        let date = WidgetInstance(kind: "date", size: .small, center: RelativePoint(x: 0.6, y: 0.3), cornerRadius: 40)
+        var layout = SurfaceLayout(widgets: [clock, date])
+        layout.setShadow(false, for: date.id)
+        #expect(layout.widgets.map(\.hasShadow) == [true, false])
+        layout.setCornerRadius(nil, for: clock.id)
+        #expect(layout.widgets.map(\.cornerRadius) == [nil, 40])
+        layout.useThemeForAllWidgets()
+        #expect(layout.widgets.allSatisfy { !$0.hasOwnAppearance })
+    }
+
     @Test func monochromeSwapsTheBackgroundForNeutralGlass() {
         let orange = RGBAColor(red: 1, green: 0.5, blue: 0, opacity: 0.4)
         let glass = WidgetBackground(style: .clear, tint: orange)

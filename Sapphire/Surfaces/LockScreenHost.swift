@@ -127,7 +127,7 @@ final class LockScreenHost {
         shownTheme = theme
         if isArranging {
             for screen in NSScreen.screens {
-                let model = ArrangeOverlayModel(space: screen.layoutSpace(for: .lockScreen), cornerRadius: theme.cornerRadius)
+                let model = ArrangeOverlayModel(space: screen.layoutSpace(for: .lockScreen))
                 let panel = WidgetPanel(frame: screen.frame, content: ArrangeOverlayView(model: model))
                 // Clicks go straight through to the lock screen, so the login works as usual.
                 panel.ignoresMouseEvents = true
@@ -187,6 +187,7 @@ final class LockScreenHost {
         entry.panel.setFrameOrigin(CGPoint(x: drag.origin.x + mouse.x - drag.mouse.x, y: drag.origin.y + mouse.y - drag.mouse.y))
         guard let (snapped, fits) = target(of: entry), let overlay = overlay(on: screen) else { return }
         overlay.target = snapped.frame
+        overlay.cornerRadius = (shownTheme ?? .standard).appearance(of: entry.widget).cornerRadius
         overlay.fits = fits
         overlay.guides = snapped
     }

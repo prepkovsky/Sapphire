@@ -134,6 +134,31 @@ extension LayoutModel {
     }
 
     /// `nil` goes back to the theme's.
+    func setCornerRadius(_ radius: Double?, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setCornerRadius(radius, for: id)
+            return true
+        }
+    }
+
+    /// `nil` goes back to the theme's.
+    func setShadow(_ hasShadow: Bool?, for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setShadow(hasShadow, for: id)
+            return true
+        }
+    }
+
+    /// The widget takes the theme's corners and shadow again, in one change.
+    func useThemeShape(for id: WidgetInstance.ID, on surface: Surface) {
+        update(surface) { layout in
+            layout.setCornerRadius(nil, for: id)
+            layout.setShadow(nil, for: id)
+            return true
+        }
+    }
+
+    /// `nil` goes back to the theme's.
     func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID, on surface: Surface) {
         update(surface) { layout in
             layout.setBackground(background, for: id)

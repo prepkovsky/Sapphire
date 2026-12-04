@@ -223,13 +223,13 @@ struct SetupMap: View {
         let screen = LayoutModel.mainScreenSize
         let space = layouts.space(on: surface)
         let shown = layout.shown(in: space)
-        let shape = RoundedRectangle(cornerRadius: shown.theme.cornerRadius, style: .continuous)
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 SurfaceBackdrop(surface: surface, space: space)
                 ForEach(shown.widgets) { widget in
                     let frame = space.frame(of: widget)
                     let kind = WidgetCatalog.kind(widget.kind)
+                    let shape = RoundedRectangle(cornerRadius: shown.theme.appearance(of: widget).cornerRadius, style: .continuous)
                     shape
                         .fill((kind?.color ?? .gray).gradient)
                         .overlay {

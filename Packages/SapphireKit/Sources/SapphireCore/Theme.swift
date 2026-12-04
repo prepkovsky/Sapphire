@@ -1,12 +1,12 @@
 import Foundation
 
 /// The look the widgets on a surface share: what they sit on, their corners and shadow, and their text. A widget can
-/// have its own background, font or monochrome, which go before the theme's (see `appearance(of:)`).
+/// have its own of each, which goes before the theme's (see `appearance(of:)`).
 public struct Theme: Hashable, Sendable {
     public var background: WidgetBackground
     /// How round the cards' corners are, in points.
     public var cornerRadius: Double {
-        didSet { cornerRadius = Self.clamped(cornerRadius) }
+        didSet { cornerRadius = Self.clampedCornerRadius(cornerRadius) }
     }
     /// Whether the cards cast a soft shadow on what's behind them. Neutral glass always does.
     public var hasShadow: Bool
@@ -16,7 +16,7 @@ public struct Theme: Hashable, Sendable {
     public init(background: WidgetBackground = .standard, cornerRadius: Double = Theme.standardCornerRadius,
                 hasShadow: Bool = false, font: WidgetFont = .standard, isMonochrome: Bool = false) {
         self.background = background
-        self.cornerRadius = Self.clamped(cornerRadius)
+        self.cornerRadius = Self.clampedCornerRadius(cornerRadius)
         self.hasShadow = hasShadow
         self.font = font
         self.isMonochrome = isMonochrome
@@ -27,7 +27,8 @@ public struct Theme: Hashable, Sendable {
     /// Up to round ends on a small widget's buttons, short of turning the card into a circle.
     public static let cornerRadiusRange: ClosedRange<Double> = 0...44
 
-    private static func clamped(_ radius: Double) -> Double {
+    /// Within `cornerRadiusRange`, for a theme's corners or a widget's own.
+    public static func clampedCornerRadius(_ radius: Double) -> Double {
         radius.isFinite ? min(max(radius, cornerRadiusRange.lowerBound), cornerRadiusRange.upperBound) : standardCornerRadius
     }
 
@@ -38,8 +39,8 @@ public struct Theme: Hashable, Sendable {
         return theme
     }
 
-    /// How `widget` is drawn: with its own background, font and monochrome where it has them, and the theme's
-    /// otherwise.
+    /// How `widget` is drawn: with its own background, corners, shadow, font and monochrome where it has them, and
+    /// the theme's otherwise.
     public func appearance(of widget: WidgetInstance) -> WidgetAppearance {
         let isMonochrome = widget.isMonochrome ?? self.isMonochrome
         let background = (widget.background ?? background).drawn(monochrome: isMonochrome)
@@ -47,8 +48,8 @@ public struct Theme: Hashable, Sendable {
             background: background,
             font: widget.font ?? font,
             isMonochrome: isMonochrome,
-            cornerRadius: cornerRadius,
-            castsShadow: background.style != .none && (hasShadow || background.isNeutralGlass))
+            cornerRadius: widget.cornerRadius ?? cornerRadius,
+            castsShadow: background.style != .none && ((widget.hasShadow ?? hasShadow) || background.isNeutralGlass))
     }
 }
 

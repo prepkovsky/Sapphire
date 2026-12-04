@@ -139,6 +139,26 @@ struct BackgroundEditor: View {
     }
 }
 
+/// How round a card's corners are, in whole points: the theme's, or a widget's own.
+struct CornerSlider: View {
+    let radius: Double
+    let change: (Double) -> Void
+
+    var body: some View {
+        LabeledContent {
+            HStack {
+                Slider(value: Binding { radius } set: { change($0.rounded()) }, in: Theme.cornerRadiusRange)
+                Text("\(Int(radius)) pt")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, alignment: .trailing)
+            }
+        } label: {
+            Text("Corners")
+        }
+    }
+}
+
 /// The fonts, each as a sample drawn in it, to pick one by clicking it. `nil` picks none, for widgets that differ.
 struct FontPicker: View {
     let selection: WidgetFont?

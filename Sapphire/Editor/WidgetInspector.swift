@@ -158,6 +158,7 @@ struct WidgetInspector: View {
                     Explanation(background.style.summary + (background.hasColor ? background.tintSource.summary : "") + source)
                 }
             }
+            shapeSection(for: widget, appearance: appearance)
             Section {
                 FontPicker(selection: appearance.font) { font in
                     layouts.setFont(font, for: widget.id, on: editor.surface)
@@ -203,6 +204,42 @@ struct WidgetInspector: View {
         .formStyle(.grouped)
         // Its switches and sliders in its own colour.
         .tint(style == .maximal ? kind?.color : nil)
+    }
+
+    /// The widget's corners and shadow, each its own or the theme's.
+    private func shapeSection(for widget: WidgetInstance, appearance: WidgetAppearance) -> some View {
+        let fromTheme = [widget.cornerRadius == nil ? "corners" : nil, widget.hasShadow == nil ? "shadow" : nil].compactMap { $0 }
+        let source = switch fromTheme.count {
+        case 2: " From the theme."
+        case 1: " \(fromTheme[0].capitalized) from the theme."
+        default: " The widget's own, instead of the theme's."
+        }
+        let shadow = if appearance.background.style == .none {
+            "With no background, there's no card to cast a shadow: the content has a soft one of its own."
+        } else if appearance.background.isNeutralGlass {
+            "While the widget is monochrome, its neutral glass always casts a soft shadow."
+        } else {
+            "A soft shadow lifts the card off the wallpaper."
+        }
+        return Section {
+            CornerSlider(radius: appearance.cornerRadius) { radius in
+                layouts.setCornerRadius(radius, for: widget.id, on: editor.surface)
+            }
+            // Shows the shadow as drawn, which neutral glass always has and no background never does.
+            Toggle("Shadow", isOn: Binding { appearance.castsShadow } set: { hasShadow in
+                layouts.setShadow(hasShadow, for: widget.id, on: editor.surface)
+            })
+            .disabled(appearance.background.style == .none || appearance.background.isNeutralGlass)
+            if widget.cornerRadius != nil || widget.hasShadow != nil {
+                Button("Use Theme's Shape") {
+                    layouts.useThemeShape(for: widget.id, on: editor.surface)
+                }
+            }
+        } header: {
+            Text("Shape")
+        } footer: {
+            Explanation(shadow + source)
+        }
     }
 
     /// Each widget's own settings.

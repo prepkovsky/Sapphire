@@ -6,9 +6,10 @@ import Testing
 struct ThemeTests {
     private let blue = RGBAColor(red: 0, green: 0, blue: 1, opacity: 0.4)
 
-    private func widget(background: WidgetBackground? = nil, font: WidgetFont? = nil, monochrome: Bool? = nil) -> WidgetInstance {
+    private func widget(background: WidgetBackground? = nil, cornerRadius: Double? = nil, shadow: Bool? = nil,
+                        font: WidgetFont? = nil, monochrome: Bool? = nil) -> WidgetInstance {
         WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5),
-                       background: background, isMonochrome: monochrome, font: font)
+                       background: background, cornerRadius: cornerRadius, hasShadow: shadow, isMonochrome: monochrome, font: font)
     }
 
     @Test func widgetsTakeTheThemeUnlessTheyHaveTheirOwn() {
@@ -23,8 +24,23 @@ struct ThemeTests {
         let own = theme.appearance(of: widget(background: WidgetBackground(style: .solid), font: .serif))
         #expect(own.background == WidgetBackground(style: .solid))
         #expect(own.font == .serif)
-        // Corners and shadow are the theme's alone.
+        // Each part goes its own way: corners and shadow it doesn't set are still the theme's.
         #expect(own.cornerRadius == 12)
+        #expect(own.castsShadow)
+    }
+
+    @Test func widgetsCanHaveTheirOwnCornersAndShadow() {
+        let theme = Theme(cornerRadius: 12, hasShadow: true)
+        let square = theme.appearance(of: widget(cornerRadius: 0))
+        #expect(square.cornerRadius == 0)
+        #expect(square.castsShadow)
+        let flat = theme.appearance(of: widget(shadow: false))
+        #expect(flat.cornerRadius == 12)
+        #expect(!flat.castsShadow)
+        #expect(Theme.standard.appearance(of: widget(shadow: true)).castsShadow)
+        // Neutral glass always casts one, and no background never does, whatever the widget says.
+        #expect(theme.appearance(of: widget(shadow: false, monochrome: true)).castsShadow)
+        #expect(!theme.appearance(of: widget(background: WidgetBackground(style: .none), shadow: true)).castsShadow)
     }
 
     @Test func monochromeFromEitherGivesNeutralGlass() {

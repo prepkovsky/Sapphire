@@ -16,7 +16,7 @@ struct ArrangeableWidget: View {
         WidgetView(widget: widget, theme: theme, surface: .lockScreen, fadesWhenHidden: true)
             .allowsHitTesting(false)
             .overlay {
-                RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: theme.appearance(of: widget).cornerRadius, style: .continuous)
                     .strokeBorder(.white.opacity(0.9), style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
                     .allowsHitTesting(false)
             }
@@ -35,17 +35,16 @@ struct ArrangeableWidget: View {
 final class ArrangeOverlayModel {
     let screenSize: CGSize
     let blocked: [CGRect]
-    /// The widgets' corners, for the outline of where one will land.
-    let cornerRadius: Double
     /// Where the dragged widget would land, in the screen's points with the origin at the top left.
     var target: CGRect?
+    /// The dragged widget's corners, for the outline of where it will land.
+    var cornerRadius: Double = Theme.standardCornerRadius
     var fits = true
     var guides = SnapResult(frame: .zero)
 
-    init(space: LayoutSpace, cornerRadius: Double) {
+    init(space: LayoutSpace) {
         screenSize = space.size
         blocked = space.blocked
-        self.cornerRadius = cornerRadius
     }
 
     func clear() {
