@@ -41,6 +41,11 @@ public final class MediaRemoteAdapterSource: NowPlayingSource {
         try await runToCompletion(["seek", String(Int(max(0, position) * 1_000_000))])
     }
 
+    /// The adapters running now, for measuring what they cost.
+    public var processIdentifiers: [Int32] {
+        running.withLock { processes in processes.filter(\.isRunning).map(\.processIdentifier) }
+    }
+
     /// Stops every adapter this source started, right away. For when Sapphire quits: there's no time left for tasks
     /// to notice they were cancelled, and an adapter left behind keeps running on its own.
     public func terminateRunningProcesses() {

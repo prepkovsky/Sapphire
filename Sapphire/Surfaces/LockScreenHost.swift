@@ -28,6 +28,8 @@ final class LockScreenHost {
     @ObservationIgnored private let widgets: WidgetServices
     @ObservationIgnored private var space: LockScreenSpace?
     @ObservationIgnored private var panels: [WidgetPanel] = []
+    /// How many widgets are on the lock screen now, on every display.
+    var shownCount: Int { entries.count }
     /// What each panel shows, and on which screen.
     @ObservationIgnored private var entries: [Entry] = []
     /// The theme the panels were drawn in.

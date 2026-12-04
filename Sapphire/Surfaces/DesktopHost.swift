@@ -20,6 +20,8 @@ final class DesktopHost {
     @ObservationIgnored private let widgets: WidgetServices
     /// What each window shows, and on which screen.
     @ObservationIgnored private var entries: [Entry] = []
+    /// How many widgets are on the desktop now, on every display.
+    var shownCount: Int { isShowing ? entries.count : 0 }
     @ObservationIgnored private var isShowing = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 

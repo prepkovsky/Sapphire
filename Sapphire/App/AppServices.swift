@@ -18,6 +18,7 @@ final class AppServices {
     let launchAtLogin = LaunchAtLogin()
 
     private let adapter: MediaRemoteAdapterSource?
+    private let costLog: CostLog
     private var terminationObserver: NSObjectProtocol?
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "App")
 
@@ -29,8 +30,11 @@ final class AppServices {
         let lyrics = LRCLibLyricsSource(userAgent: "Sapphire \(Bundle.main.appVersion) (https://github.com/prepkovsky/Sapphire)")
         nowPlaying = NowPlayingState(source: adapter, lyricsSource: lyrics)
         widgets = WidgetServices(nowPlaying: nowPlaying)
+        // Before the hosts, which it measures.
+        costLog = CostLog(lockState: lockState) { [weak adapter] in adapter?.processIdentifiers ?? [] }
         lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, widgets: widgets)
         desktop = DesktopHost(lockState: lockState, layouts: layouts, widgets: widgets)
+        costLog.shownWidgets = { [weak lockScreen, weak desktop] in (lockScreen?.shownCount ?? 0, desktop?.shownCount ?? 0) }
         sharing = Sharing(layouts: layouts, themes: themes, lockState: lockState)
         let editor = LayoutEditorWindow(layouts: layouts, widgets: widgets, lockScreen: lockScreen, desktop: desktop, themes: themes,
                                         sharing: sharing)

@@ -97,5 +97,13 @@ struct SystemStatsTests {
         let storage = try #require(StorageUsage.current())
         #expect(storage.total > 0 && storage.available >= 0)
         #expect(NetworkTotals.current() != nil)
+        // Names read from the list are those macOS gives each interface.
+        let names = NetworkTotals.interfaceNames()
+        #expect(!names.isEmpty)
+        for (index, name) in names {
+            var buffer = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+            let expected = buffer.withUnsafeMutableBufferPointer { if_indextoname(UInt32(index), $0.baseAddress).map { String(cString: $0) } }
+            #expect(name == expected)
+        }
     }
 }

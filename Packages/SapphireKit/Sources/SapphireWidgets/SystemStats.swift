@@ -100,32 +100,63 @@ struct NetworkTotals: Equatable, Sendable {
 
     /// From the routing table's interface list. Its 64-bit counters don't wrap after 4 GB, as `getifaddrs`' do.
     static func current() -> NetworkTotals? {
+        var totals = NetworkTotals(received: 0, sent: 0)
+        let found = eachInterface { name, message in
+            if counts(interfaceNamed: name, flags: message.ifm_flags) {
+                totals.received += message.ifm_data.ifi_ibytes
+                totals.sent += message.ifm_data.ifi_obytes
+            }
+        }
+        return found ? totals : nil
+    }
+
+    /// Every interface's name by its index, read from the list alone, for tests.
+    static func interfaceNames() -> [Int: String] {
+        var names: [Int: String] = [:]
+        _ = eachInterface(looksUpMissingNames: false) { name, message in names[Int(message.ifm_index)] = name }
+        return names
+    }
+
+    /// Calls `body` with each interface's name and counters. Returns `false` if the list can't be read.
+    private static func eachInterface(looksUpMissingNames: Bool = true, _ body: (String, if_msghdr2) -> Void) -> Bool {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var length = 0
-        guard sysctl(&mib, UInt32(mib.count), nil, &length, nil, 0) == 0, length > 0 else { return nil }
+        guard sysctl(&mib, UInt32(mib.count), nil, &length, nil, 0) == 0, length > 0 else { return false }
         var buffer = [UInt8](repeating: 0, count: length)
-        guard sysctl(&mib, UInt32(mib.count), &buffer, &length, nil, 0) == 0 else { return nil }
-        var totals = NetworkTotals(received: 0, sent: 0)
+        guard sysctl(&mib, UInt32(mib.count), &buffer, &length, nil, 0) == 0 else { return false }
         buffer.withUnsafeBytes { raw in
+            let raw = UnsafeRawBufferPointer(rebasing: raw[..<min(length, raw.count)])
             var offset = 0
-            while offset + MemoryLayout<if_msghdr>.size <= length {
+            while offset + MemoryLayout<if_msghdr>.size <= raw.count {
                 let header = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr.self)
                 let messageLength = Int(header.ifm_msglen)
                 guard messageLength > 0 else { break }
-                if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= length {
+                let end = min(offset + messageLength, raw.count)
+                if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= end {
                     let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
-                    if let name = interfaceName(Int(message.ifm_index)), counts(interfaceNamed: name, flags: message.ifm_flags) {
-                        totals.received += message.ifm_data.ifi_ibytes
-                        totals.sent += message.ifm_data.ifi_obytes
-                    }
+                    let name = linkName(in: raw, at: offset + MemoryLayout<if_msghdr2>.size, end: end)
+                        ?? (looksUpMissingNames ? indexName(Int(message.ifm_index)) : nil)
+                    if let name { body(name, message) }
                 }
                 offset += messageLength
             }
         }
-        return totals
+        return true
     }
 
-    private static func interfaceName(_ index: Int) -> String? {
+    /// The interface's name from the link-level address that follows its counters in the list, so it doesn't have
+    /// to be looked up: `if_indextoname` reads the whole interface list again for each one.
+    private static func linkName(in raw: UnsafeRawBufferPointer, at offset: Int, end: Int) -> String? {
+        // A `sockaddr_dl`: its length, family, index (2 bytes), type, name length, address and selector lengths,
+        // then the name.
+        let nameStart = offset + 8
+        guard nameStart <= end, Int32(raw.load(fromByteOffset: offset + 1, as: UInt8.self)) == AF_LINK else { return nil }
+        let nameLength = Int(raw.load(fromByteOffset: offset + 5, as: UInt8.self))
+        guard nameLength > 0, nameStart + nameLength <= end else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(rebasing: raw[nameStart..<nameStart + nameLength]), as: UTF8.self)
+    }
+
+    private static func indexName(_ index: Int) -> String? {
         var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
         return name.withUnsafeMutableBufferPointer { buffer in
             if_indextoname(UInt32(index), buffer.baseAddress).map { String(cString: $0) }

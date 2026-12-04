@@ -28,12 +28,19 @@ public struct AppUsage: Identifiable, Hashable, Sendable {
 struct ProcessSampler {
     private struct Last {
         var started: UInt64
-        var app: String?
+        var app: String
         var cpuTime: UInt64
     }
 
     private var last: [pid_t: Last] = [:]
     private var lastSampled: UInt64?
+    /// Processes that aren't in an app, or that belong to another user and can't be read: most of them, so they're
+    /// skipped. Looked at again every `recheckInterval` samples, in case a process number has been reused.
+    private var skipped: Set<pid_t> = []
+    /// When each process known not to be in an app started, so looking again doesn't look its path up again.
+    private var notInApps: [pid_t: UInt64] = [:]
+    private var samplesSinceRecheck = 0
+    static let recheckInterval = 20
     /// Looking names up is most of a sample's work, and they rarely change.
     private var names: [String: String] = [:]
     private let timebase: mach_timebase_info_data_t = {
@@ -55,22 +62,47 @@ struct ProcessSampler {
         let elapsed = lastSampled.map { nanoseconds(now - $0) } ?? 0
         lastSampled = now
 
+        let processes = Self.allProcesses()
+        samplesSinceRecheck += 1
+        if samplesSinceRecheck >= Self.recheckInterval {
+            skipped.removeAll()
+            let running = Set(processes)
+            notInApps = notInApps.filter { running.contains($0.key) }
+            samplesSinceRecheck = 0
+        }
         var totals: [String: (cpu: UInt64, memory: UInt64)] = [:]
         var seen: [pid_t: Last] = [:]
-        for pid in Self.allProcesses() {
-            guard let usage = Self.usage(of: pid) else { continue }
-            var entry = last[pid]
+        for pid in processes where !skipped.contains(pid) {
+            guard let usage = Self.usage(of: pid) else {
+                skipped.insert(pid)
+                continue
+            }
             // A pid can be reused by a new process; its start time tells them apart.
-            if entry?.started != usage.ri_proc_start_abstime {
-                entry = Last(started: usage.ri_proc_start_abstime, app: Self.path(of: pid).flatMap(Self.appPath), cpuTime: 0)
+            let started = usage.ri_proc_start_abstime
+            if notInApps[pid] == started {
+                skipped.insert(pid)
+                continue
+            }
+            var entry = last[pid]
+            if entry?.started != started {
+                let path = Self.path(of: pid)
+                guard let path else {
+                    // Gone already, most likely.
+                    skipped.insert(pid)
+                    continue
+                }
+                guard let app = Self.appPath(forExecutable: path) else {
+                    notInApps[pid] = started
+                    skipped.insert(pid)
+                    continue
+                }
+                entry = Last(started: started, app: app, cpuTime: 0)
             }
             guard var entry else { continue }
             let cpuTime = usage.ri_user_time + usage.ri_system_time
-            if let app = entry.app {
-                let busy = elapsed > 0 && cpuTime >= entry.cpuTime ? cpuTime - entry.cpuTime : 0
-                totals[app, default: (0, 0)].cpu += busy
-                totals[app, default: (0, 0)].memory += usage.ri_phys_footprint
-            }
+            let busy = elapsed > 0 && cpuTime >= entry.cpuTime ? cpuTime - entry.cpuTime : 0
+            totals[entry.app, default: (0, 0)].cpu += busy
+            totals[entry.app, default: (0, 0)].memory += usage.ri_phys_footprint
             entry.cpuTime = cpuTime
             seen[pid] = entry
         }
