@@ -251,12 +251,13 @@ extension WidgetSize {
 
 extension LayoutModel {
     /// Puts `layout` on the surface, on every display, in place of what's there, as it fits on the main display:
-    /// whatever doesn't fit is left out. Displays with widgets of their own there show it too.
-    func replace(_ surface: Surface, with layout: SurfaceLayout) {
+    /// whatever doesn't fit is left out. Displays with widgets of their own there show it too, except those in
+    /// `kept`, which keep theirs, in the new theme, since every display shares the surface's.
+    func replace(_ surface: Surface, with layout: SurfaceLayout, keepingOwnWidgetsOf kept: Set<DisplayID> = []) {
         let fitted = layout.shown(in: space(on: LayoutTarget(surface: surface)))
         updateDocument(surface) { document in
             document[surface] = fitted
-            document.removeOwnLayouts(on: surface)
+            document.removeOwnLayouts(on: surface, except: kept)
         }
     }
 

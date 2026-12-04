@@ -139,13 +139,15 @@ final class Sharing {
 
     // MARK: Using what came in
 
-    /// Puts the setup on `surfaces` in place of what's there, keeping that to put back.
-    func use(_ setup: Setup, on surfaces: [Surface]) {
+    /// Puts the setup on `surfaces` in place of what's there, keeping that to put back. Displays with widgets of
+    /// their own get the setup too, except those in `kept`, by surface.
+    func use(_ setup: Setup, on surfaces: [Surface], keeping kept: Set<LayoutTarget> = []) {
         let before = layouts.document
         let used = surfaces.filter { setup.layouts[$0] != nil }
         for surface in used {
             guard let layout = setup.layouts[surface] else { continue }
-            layouts.replace(surface, with: layout)
+            let keptDisplays = Set(kept.filter { $0.surface == surface }.compactMap(\.display))
+            layouts.replace(surface, with: layout, keepingOwnWidgetsOf: keptDisplays)
         }
         guard !used.isEmpty else { return }
         replaced = Replaced(setupName: setup.name, surfaces: used, document: before)

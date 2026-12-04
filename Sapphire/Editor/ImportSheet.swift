@@ -17,10 +17,12 @@ struct ImportSheet: View {
 }
 
 /// Each surface the setup has, as a map of its widgets, to pick which to use it on, and which of the services its
-/// widgets use online to allow. None are allowed until ticked.
+/// widgets use online to allow. None are allowed until ticked. Displays with widgets of their own get the setup too,
+/// unless unticked.
 struct SetupImport: View {
     @Environment(Sharing.self) private var sharing
     @Environment(ThemeLibrary.self) private var library
+    @Environment(LayoutModel.self) private var layouts
     @Environment(\.dismiss) private var dismiss
     let setup: Setup
     let leftOut: Int
@@ -31,6 +33,8 @@ struct SetupImport: View {
     private let back: (() -> Void)?
     @State private var surfaces: Set<Surface>
     @State private var allowed: Set<OnlineService> = []
+    /// Displays that keep their own widgets, by surface.
+    @State private var kept: Set<LayoutTarget> = []
 
     init(setup: Setup, leftOut: Int = 0, subtitle: String = "Sapphire setup", symbol: String = "square.grid.3x3.topleft.filled",
          color: Color = .indigo, back: (() -> Void)? = nil) {
@@ -59,6 +63,7 @@ struct SetupImport: View {
                             Text(summary(of: layout))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            ownDisplays(on: surface)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -86,6 +91,9 @@ struct SetupImport: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("It replaces your widgets and theme where it's used. You can put yours back until Sapphire quits.")
+                if kept.contains(where: { surfaces.contains($0.surface) }) {
+                    Text("A display that keeps its own widgets shows them in the setup's theme.")
+                }
                 Text("Places, notes, lists, photos, habits and shortcuts aren't part of a setup. Set your own in the editor.")
                 if leftOut > 0 {
                     Text(leftOut == 1
@@ -106,7 +114,7 @@ struct SetupImport: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Use Setup") {
-                    sharing.use(limited, on: Surface.allCases.filter(surfaces.contains))
+                    sharing.use(limited, on: Surface.allCases.filter(surfaces.contains), keeping: kept)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -118,6 +126,33 @@ struct SetupImport: View {
         .frame(width: setup.surfaces.count > 1 ? 680 : 440)
     }
 
+    /// A box for each display with widgets of its own on the surface, to keep them instead.
+    private func ownDisplays(on surface: Surface) -> some View {
+        let displays = layouts.document.displays.filter { $0[surface] != nil }
+        return ForEach(displays, id: \.id) { display in
+            Toggle(isOn: binding(for: display.id, on: surface)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also replace \(name(of: display, among: displays))'s own widgets")
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !layouts.displays.contains(where: { $0.id == display.id }) {
+                        Text("Not connected")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(!surfaces.contains(surface))
+            .help("Unticked, it keeps its own widgets, in the setup's theme")
+        }
+    }
+
+    /// Two displays of the same model are told apart by number.
+    private func name(of display: DisplayLayout, among displays: [DisplayLayout]) -> String {
+        let alike = displays.filter { $0.name == display.name }
+        guard alike.count > 1, let index = alike.firstIndex(of: display) else { return display.name }
+        return "\(display.name) \(index + 1)"
+    }
+
     private func summary(of layout: SurfaceLayout) -> String {
         let widgets = layout.widgets.count == 1 ? "1 widget" : "\(layout.widgets.count) widgets"
         return "\(widgets) · \(library.matching(layout.theme)?.name ?? "Its own") theme"
@@ -126,6 +161,13 @@ struct SetupImport: View {
     private func binding(for surface: Surface) -> Binding<Bool> {
         Binding { surfaces.contains(surface) } set: { isOn in
             if isOn { surfaces.insert(surface) } else { surfaces.remove(surface) }
+        }
+    }
+
+    private func binding(for display: DisplayID, on surface: Surface) -> Binding<Bool> {
+        let target = LayoutTarget(surface: surface, display: display)
+        return Binding { !kept.contains(target) } set: { replaces in
+            if replaces { kept.remove(target) } else { kept.insert(target) }
         }
     }
 

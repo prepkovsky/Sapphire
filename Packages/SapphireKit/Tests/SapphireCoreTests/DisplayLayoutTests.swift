@@ -70,6 +70,17 @@ struct DisplayLayoutTests {
         #expect(document.displays.isEmpty)
     }
 
+    @Test func displaysPickedKeepTheirOwnWhenTheRestGoBack() {
+        var document = document
+        document.giveOwnLayout(to: studio, named: "Studio Display", on: .lockScreen)
+        document.giveOwnLayout(to: tv, named: "TV", on: .lockScreen)
+        let studioWidgets = document.layout(for: LayoutTarget(surface: .lockScreen, display: studio)).widgets
+        document.removeOwnLayouts(on: .lockScreen, except: [studio])
+        #expect(document.hasOwnLayout(studio, on: .lockScreen))
+        #expect(document.layout(for: LayoutTarget(surface: .lockScreen, display: studio)).widgets == studioWidgets)
+        #expect(!document.hasOwnLayout(tv, on: .lockScreen))
+    }
+
     @Test func givingAnOwnLayoutTwiceKeepsTheFirst() {
         var document = document
         document.giveOwnLayout(to: studio, named: "Studio Display", on: .lockScreen)

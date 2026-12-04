@@ -109,9 +109,9 @@ extension LayoutDocument {
         if displays[index].isEmpty { displays.remove(at: index) }
     }
 
-    /// Every display shows the shared widgets on the surface.
-    public mutating func removeOwnLayouts(on surface: Surface) {
-        for display in displays.map(\.id) { removeOwnLayout(of: display, on: surface) }
+    /// Every display shows the shared widgets on the surface, except those in `kept`, which keep their own.
+    public mutating func removeOwnLayouts(on surface: Surface, except kept: Set<DisplayID> = []) {
+        for display in displays.map(\.id) where !kept.contains(display) { removeOwnLayout(of: display, on: surface) }
     }
 
     /// The surface as it was in `earlier`, shared and on each display. The other surface stays as it is.
