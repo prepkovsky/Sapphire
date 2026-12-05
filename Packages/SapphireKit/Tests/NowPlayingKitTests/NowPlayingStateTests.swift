@@ -96,6 +96,15 @@ final class FakeSource: NowPlayingSource {
 
     func send(_ command: PlaybackCommand) async throws { commands.withLock { $0.append(command) } }
     func seek(to position: TimeInterval) async throws { seeks.withLock { $0.append(position) } }
+
+    /// What `check()` finds, and how many times it was asked.
+    let checkResult = OSAllocatedUnfairLock(initialState: SourceCheck.works)
+    let checks = OSAllocatedUnfairLock(initialState: 0)
+
+    func check() async -> SourceCheck {
+        checks.withLock { $0 += 1 }
+        return checkResult.withLock { $0 }
+    }
 }
 
 @MainActor
@@ -217,7 +226,56 @@ struct NowPlayingStateTests {
         let state = NowPlayingState(source: nil)
         state.beginUse()
         #expect(!state.isAvailable)
+        #expect(state.problem == .missing)
         #expect(state.snapshot == nil)
+    }
+
+    @Test func aFailedCheckIsAProblemUntilASongComesThrough() async throws {
+        let source = FakeSource()
+        source.checkResult.withLock { $0 = .broken("MediaRemote didn't answer") }
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        await state.check()
+        #expect(state.problem == .blocked)
+        #expect(!state.isAvailable)
+        #expect(state.lastChecked != nil)
+
+        // Nothing playing is what a blocked adapter reports too, so it proves nothing.
+        source.emit(nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(state.problem == .blocked)
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 1))
+        await eventually { state.problem == nil }
+        state.shutDown()
+    }
+
+    @Test func aSongComingThroughIsProofEnough() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        state.beginUse()
+        await eventually { source.running == 1 }
+        source.emit(NowPlayingSnapshot(title: "Song", playbackRate: 1))
+        await eventually { state.snapshot != nil }
+        await state.check()
+        #expect(source.checks.withLock { $0 } == 0)
+        #expect(state.lastChecked != nil)
+        state.shutDown()
+    }
+
+    @Test func aCheckThatCantTellChangesNothing() async {
+        let source = FakeSource()
+        let state = NowPlayingState(source: source)
+        source.checkResult.withLock { $0 = .broken("blocked") }
+        await state.check()
+        #expect(state.problem == .blocked)
+        source.checkResult.withLock { $0 = .inconclusive("the test client didn't start") }
+        await state.check()
+        #expect(state.problem == .blocked)
+        source.checkResult.withLock { $0 = .works }
+        await state.check()
+        #expect(state.problem == nil)
+        #expect(source.checks.withLock { $0 } == 3)
     }
 }
 

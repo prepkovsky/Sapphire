@@ -1,3 +1,4 @@
+import NowPlayingKit
 import SwiftUI
 
 struct MenuBarContent: View {
@@ -5,6 +6,8 @@ struct MenuBarContent: View {
     @Bindable var desktop: DesktopHost
     let editor: LayoutEditorWindow
     @Bindable var launchAtLogin: LaunchAtLogin
+    let nowPlaying: NowPlayingState
+    let nowPlayingCheck: NowPlayingCheck
     #if DEBUG
     let lockScreenTest: LockScreenTest
     let nowPlayingTest: NowPlayingTest
@@ -27,6 +30,14 @@ struct MenuBarContent: View {
         }
         Toggle("Arrange on Lock Screen", isOn: $lockScreen.isArranging)
             .disabled(!lockScreen.isEnabled)
+        if let problem = nowPlaying.problem {
+            Text(Self.describe(problem))
+            if problem != .missing {
+                Button("Check Now Playing Again") {
+                    nowPlayingCheck.checkNow()
+                }
+            }
+        }
 
         Divider()
 
@@ -56,5 +67,13 @@ struct MenuBarContent: View {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")
+    }
+
+    private static func describe(_ problem: NowPlayingState.Problem) -> String {
+        switch problem {
+        case .missing: "Now Playing isn't available: its helper is missing from Sapphire"
+        case .keepsStopping: "Now Playing isn't working: its helper keeps stopping"
+        case .blocked: "Now Playing isn't working: macOS isn't letting Sapphire see what's playing"
+        }
     }
 }

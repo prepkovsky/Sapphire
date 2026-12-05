@@ -8,20 +8,32 @@ import OSLog
 /// when it loads and exits its process if MediaRemote is unavailable.
 public final class MediaRemoteAdapterSource: NowPlayingSource {
     public let frameworkURL: URL
+    /// The adapter's test client, which `check()` needs when nothing is playing.
+    public let testClientURL: URL?
+    /// How long the adapter's test may take: it waits up to 3 s for the test client, and as long again for it to go.
+    let checkTimeLimit: Duration
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "MediaRemoteAdapter")
     /// Every adapter process this source has started that hasn't finished yet.
     private let running = OSAllocatedUnfairLock(initialState: [Process]())
 
-    public init(frameworkURL: URL) {
-        self.frameworkURL = frameworkURL
+    public convenience init(frameworkURL: URL, testClientURL: URL? = nil) {
+        self.init(frameworkURL: frameworkURL, testClientURL: testClientURL, checkTimeLimit: .seconds(20))
     }
 
-    /// The adapter embedded in the app, or `nil` if it's missing.
+    init(frameworkURL: URL, testClientURL: URL?, checkTimeLimit: Duration) {
+        self.frameworkURL = frameworkURL
+        self.testClientURL = testClientURL
+        self.checkTimeLimit = checkTimeLimit
+    }
+
+    /// The adapter embedded in the app, or `nil` if it's missing, with its test client from `Contents/Helpers`.
     public convenience init?(bundle: Bundle = .main) {
         guard let url = bundle.privateFrameworksURL?.appending(path: "MediaRemoteAdapter.framework"),
               FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         else { return nil }
-        self.init(frameworkURL: url)
+        let testClient = bundle.bundleURL.appending(path: "Contents/Helpers/MediaRemoteAdapterTestClient")
+        self.init(frameworkURL: url,
+                  testClientURL: FileManager.default.isExecutableFile(atPath: testClient.path(percentEncoded: false)) ? testClient : nil)
     }
 
     /// Each subscriber gets its own adapter process, which stops when the subscriber cancels.
@@ -39,6 +51,50 @@ public final class MediaRemoteAdapterSource: NowPlayingSource {
 
     public func seek(to position: TimeInterval) async throws {
         try await runToCompletion(["seek", String(Int(max(0, position) * 1_000_000))])
+    }
+
+    /// Runs the adapter's own test. With something playing or paused it only asks MediaRemote. With nothing, it
+    /// starts the test client, which poses as a player for a moment so there's something to read; the adapter
+    /// leaves the client out of everything else it reports, so widgets never show it.
+    public func check() async -> SourceCheck {
+        let arguments = (testClientURL.map { [$0.path(percentEncoded: false)] } ?? []) + ["test"]
+        let finished: (status: Int32, message: String)?
+        do {
+            finished = try await withThrowingTaskGroup(of: (status: Int32, message: String)?.self) { group in
+                group.addTask {
+                    let errors = Pipe()
+                    let status = try await self.run(arguments, output: nil, errors: errors)
+                    // It prints at most a line, so reading after it's finished can't block on a full pipe.
+                    let data = (try? errors.fileHandleForReading.readToEnd()) ?? Data()
+                    return (status, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                group.addTask {
+                    try await Task.sleep(for: self.checkTimeLimit)
+                    return nil
+                }
+                // The first to finish; cancelling the other stops the adapter if it's still going.
+                let first = try await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+        } catch {
+            return .broken("Couldn't start the adapter: \(error)")
+        }
+        guard let (status, message) = finished else { return .inconclusive("The test took over \(checkTimeLimit)") }
+        let detail = "exit status \(status)\(message.isEmpty ? "" : ": \(message)")"
+        switch status {
+        case 0:
+            return .works
+        // 2 and 3: the test client didn't start or didn't get ready. 1 without a client: nothing was playing, and
+        // the test needs the client to tell. Either way, no answer about MediaRemote.
+        case 2, 3:
+            return .inconclusive("The test client didn't run (\(detail))")
+        case 1 where testClientURL == nil:
+            return .inconclusive("Nothing is playing and the test client is missing (\(detail))")
+        // 4: MediaRemote didn't answer even with the test client playing. Others: the adapter didn't load.
+        default:
+            return .broken("The adapter's test failed (\(detail))")
+        }
     }
 
     /// The adapters running now, for measuring what they cost.

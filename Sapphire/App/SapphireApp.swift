@@ -29,11 +29,13 @@ struct SapphireApp: App {
         MenuBarExtra("Sapphire", systemImage: "sparkles") {
             #if DEBUG
             MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor,
-                           launchAtLogin: services.launchAtLogin,
+                           launchAtLogin: services.launchAtLogin, nowPlaying: services.nowPlaying,
+                           nowPlayingCheck: services.nowPlayingCheck,
                            lockScreenTest: lockScreenTest, nowPlayingTest: nowPlayingTest, desktopTest: desktopTest)
             #else
             MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, editor: services.editor,
-                           launchAtLogin: services.launchAtLogin)
+                           launchAtLogin: services.launchAtLogin, nowPlaying: services.nowPlaying,
+                           nowPlayingCheck: services.nowPlayingCheck)
             #endif
         }
 

@@ -63,3 +63,4 @@ Needs a second display.
 - [ ] **macOS 14** (in a virtual machine): widgets show while locked, or the menu says why they can't.
 - [ ] **A signed, notarized build** behaves like a local one (Spike N).
 - [ ] If SkyLight can't be used, the menu says lock screen widgets aren't available, and the desktop keeps working.
+- [ ] **Now Playing check:** with a Now Playing widget set up, the log says `Now playing check: works` about 10 s after launch, once with something playing and once with every player quit (the test client then poses as a player for a moment). Anything else means the menu is about to say Now Playing isn't working: find out why before the release.

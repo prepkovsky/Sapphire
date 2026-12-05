@@ -9,6 +9,7 @@ final class AppServices {
     let lockState = LockStateMonitor()
     let layouts = LayoutModel()
     let nowPlaying: NowPlayingState
+    let nowPlayingCheck: NowPlayingCheck
     let widgets: WidgetServices
     let lockScreen: LockScreenHost
     let desktop: DesktopHost
@@ -30,6 +31,7 @@ final class AppServices {
         let lyrics = LRCLibLyricsSource(userAgent: "Sapphire \(Bundle.main.appVersion) (https://github.com/prepkovsky/Sapphire)")
         nowPlaying = NowPlayingState(source: adapter, lyricsSource: lyrics)
         widgets = WidgetServices(nowPlaying: nowPlaying)
+        nowPlayingCheck = NowPlayingCheck(nowPlaying: nowPlaying, layouts: layouts, lockState: lockState)
         // Before the hosts, which it measures.
         costLog = CostLog(lockState: lockState) { [weak adapter] in adapter?.processIdentifiers ?? [] }
         lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, widgets: widgets)

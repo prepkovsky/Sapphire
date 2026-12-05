@@ -12,6 +12,7 @@
 		5A1F00000000000000000016 /* SkyLightBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000015 /* SkyLightBridge */; };
 		5A1F00000000000000000027 /* SapphireWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1F00000000000000000026 /* SapphireWidgets */; };
 		5A1F00000000000000000022 /* MediaRemoteAdapter.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000001D /* MediaRemoteAdapter.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5A1F0000000000000000002F /* MediaRemoteAdapterTestClient in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000002A /* MediaRemoteAdapterTestClient */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -21,6 +22,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 5A1F00000000000000000017;
 			remoteInfo = MediaRemoteAdapter;
+		};
+		5A1F00000000000000000030 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A1F00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A1F00000000000000000028;
+			remoteInfo = MediaRemoteAdapterTestClient;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -36,11 +44,23 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A1F0000000000000000002E /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				5A1F0000000000000000002F /* MediaRemoteAdapterTestClient in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5A1F00000000000000000004 /* Sapphire.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sapphire.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A1F0000000000000000001D /* MediaRemoteAdapter.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MediaRemoteAdapter.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1F0000000000000000002A /* MediaRemoteAdapterTestClient */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MediaRemoteAdapterTestClient; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -54,6 +74,41 @@
 			);
 			target = 5A1F00000000000000000017 /* MediaRemoteAdapter */;
 		};
+		5A1F0000000000000000002D /* Exceptions for "Vendor/mediaremote-adapter" folder in "MediaRemoteAdapterTestClient" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				LICENSE,
+				README.md,
+				"bin/mediaremote-adapter.pl",
+				include/MediaRemoteAdapter.h,
+				src/adapter/commands.h,
+				src/adapter/commands.m,
+				src/adapter/env.h,
+				src/adapter/env.m,
+				src/adapter/get.h,
+				src/adapter/get.m,
+				src/adapter/globals.h,
+				src/adapter/globals.m,
+				src/adapter/keys.h,
+				src/adapter/keys.m,
+				src/adapter/now_playing.h,
+				src/adapter/now_playing.m,
+				src/adapter/repeat.m,
+				src/adapter/seek.m,
+				src/adapter/send.m,
+				src/adapter/shuffle.m,
+				src/adapter/speed.m,
+				src/adapter/stream.m,
+				src/adapter/test.m,
+				src/private/MediaRemote.h,
+				src/private/MediaRemote.m,
+				src/utility/Debounce.h,
+				src/utility/Debounce.m,
+				src/utility/helpers.h,
+				src/utility/helpers.m,
+			);
+			target = 5A1F00000000000000000028 /* MediaRemoteAdapterTestClient */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -66,6 +121,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				5A1F0000000000000000001F /* Exceptions for "Vendor/mediaremote-adapter" folder in "MediaRemoteAdapter" target */,
+				5A1F0000000000000000002D /* Exceptions for "Vendor/mediaremote-adapter" folder in "MediaRemoteAdapterTestClient" target */,
 			);
 			path = "Vendor/mediaremote-adapter";
 			sourceTree = "<group>";
@@ -87,6 +143,11 @@
 			files = (
 			);
 		};
+		5A1F0000000000000000002C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -104,6 +165,7 @@
 			children = (
 				5A1F00000000000000000004 /* Sapphire.app */,
 				5A1F0000000000000000001D /* MediaRemoteAdapter.framework */,
+				5A1F0000000000000000002A /* MediaRemoteAdapterTestClient */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -127,11 +189,13 @@
 				5A1F00000000000000000008 /* Frameworks */,
 				5A1F00000000000000000009 /* Resources */,
 				5A1F00000000000000000023 /* Embed Frameworks */,
+				5A1F0000000000000000002E /* Embed Helpers */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				5A1F00000000000000000025 /* PBXTargetDependency */,
+				5A1F00000000000000000031 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5A1F00000000000000000005 /* Sapphire */,
@@ -168,6 +232,25 @@
 			productReference = 5A1F0000000000000000001D /* MediaRemoteAdapter.framework */;
 			productType = "com.apple.product-type.framework";
 		};
+		5A1F00000000000000000028 /* MediaRemoteAdapterTestClient */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A1F00000000000000000029 /* Build configuration list for PBXNativeTarget "MediaRemoteAdapterTestClient" */;
+			buildPhases = (
+				5A1F0000000000000000002B /* Sources */,
+				5A1F0000000000000000002C /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A1F0000000000000000001E /* Vendor/mediaremote-adapter */,
+			);
+			name = MediaRemoteAdapterTestClient;
+			productName = MediaRemoteAdapterTestClient;
+			productReference = 5A1F0000000000000000002A /* MediaRemoteAdapterTestClient */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -182,6 +265,9 @@
 						CreatedOnToolsVersion = 27.2;
 					};
 					5A1F00000000000000000017 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					5A1F00000000000000000028 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -205,6 +291,7 @@
 			targets = (
 				5A1F00000000000000000006 /* Sapphire */,
 				5A1F00000000000000000017 /* MediaRemoteAdapter */,
+				5A1F00000000000000000028 /* MediaRemoteAdapterTestClient */,
 			);
 		};
 /* End PBXProject section */
@@ -233,6 +320,11 @@
 			files = (
 			);
 		};
+		5A1F0000000000000000002B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -240,6 +332,11 @@
 			isa = PBXTargetDependency;
 			target = 5A1F00000000000000000017 /* MediaRemoteAdapter */;
 			targetProxy = 5A1F00000000000000000024 /* PBXContainerItemProxy */;
+		};
+		5A1F00000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A1F00000000000000000028 /* MediaRemoteAdapterTestClient */;
+			targetProxy = 5A1F00000000000000000030 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -506,6 +603,54 @@
 			};
 			name = Release;
 		};
+		5A1F00000000000000000032 /* Debug configuration for PBXNativeTarget "MediaRemoteAdapterTestClient" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2025 Jonas van den Berg and contributors. BSD 3-Clause License.";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Foundation,
+					"-framework",
+					MediaPlayer,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.patrikrepkovsky.sapphire.MediaRemoteAdapterTestClient;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5A1F00000000000000000033 /* Release configuration for PBXNativeTarget "MediaRemoteAdapterTestClient" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2025 Jonas van den Berg and contributors. BSD 3-Clause License.";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Foundation,
+					"-framework",
+					MediaPlayer,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.patrikrepkovsky.sapphire.MediaRemoteAdapterTestClient;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -530,6 +675,14 @@
 			buildConfigurations = (
 				5A1F00000000000000000020 /* Debug configuration for PBXNativeTarget "MediaRemoteAdapter" */,
 				5A1F00000000000000000021 /* Release configuration for PBXNativeTarget "MediaRemoteAdapter" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		5A1F00000000000000000029 /* Build configuration list for PBXNativeTarget "MediaRemoteAdapterTestClient" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1F00000000000000000032 /* Debug configuration for PBXNativeTarget "MediaRemoteAdapterTestClient" */,
+				5A1F00000000000000000033 /* Release configuration for PBXNativeTarget "MediaRemoteAdapterTestClient" */,
 			);
 			defaultConfigurationName = Release;
 		};
