@@ -13,9 +13,30 @@ final class LayoutModel {
     /// The displays connected now, the main one first, kept up to date for the editor.
     private(set) var displays = DisplayInfo.connected
 
+    /// Every change, to undo and redo from the editor: changes made anywhere, such as arranging on the lock screen,
+    /// so that undoing one never skips over another.
+    @ObservationIgnored let undoManager = UndoManager()
+    /// What Undo and Redo would take back or do again, as "Move Clock", or `nil` if there's nothing.
+    private(set) var undoName: String?
+    private(set) var redoName: String?
+    /// The last change undone or redone, for the editor to show where it was.
+    private(set) var reverted: Reverted?
+
+    struct Reverted: Equatable {
+        /// Counts them, so the same change undone twice is a change too.
+        let count: Int
+        let target: LayoutTarget
+        let widget: WidgetInstance.ID?
+    }
+
     @ObservationIgnored private let store: LayoutStore
     @ObservationIgnored private var handlers: [(Surface) -> Void] = []
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
+    @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var coalescing = UndoCoalescing<LayoutEdit.Key>()
+    /// How many `asOneStep` calls are under way, and whether the step they make has had a change yet.
+    @ObservationIgnored private var stepDepth = 0
+    @ObservationIgnored private var stepIsOpen = false
     private static let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "Layouts")
 
     init(store: LayoutStore = .standard) {
@@ -49,6 +70,18 @@ final class LayoutModel {
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.displaysChanged() }
         }
+        undoManager.levelsOfUndo = 100
+        // Each change is a step of its own (or part of `asOneStep`), rather than whatever one pass of the run loop
+        // did, which isn't closed until the next event when a change comes from a task.
+        undoManager.groupsByEvent = false
+        undoObservers = [NSNotification.Name.NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange]
+            .map { name in
+                // Posted on the main thread, as the undo manager is only used there. Heard at once, so the toolbar
+                // is right in the same pass.
+                NotificationCenter.default.addObserver(forName: name, object: undoManager, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.undoChanged() }
+                }
+            }
     }
 
     func displaysChanged() {
@@ -73,30 +106,101 @@ final class LayoutModel {
         handlers.append(handler)
     }
 
-    /// Applies `change` to the layout `target` shows, which returns whether it changed anything, then saves and
-    /// tells the surfaces.
+    /// Applies `change` to the layout `target` shows, which returns whether it changed anything, then saves, keeps
+    /// it to undo and tells the surfaces.
     @discardableResult
-    func update(_ target: LayoutTarget, _ change: (inout SurfaceLayout) -> Bool) -> Bool {
+    func update(_ target: LayoutTarget, as edit: LayoutEdit, _ change: (inout SurfaceLayout) -> Bool) -> Bool {
         let before = document.layout(for: target)
         var layout = before
         guard change(&layout), layout != before else { return false }
+        let earlier = document
         document.setLayout(layout, for: target)
-        didChange(target.surface)
+        recordUndo(of: edit, on: target, from: earlier)
+        didChange([target.surface])
         return true
     }
 
-    /// For changes to a surface on every display at once, such as giving a display widgets of its own.
-    func updateDocument(_ surface: Surface, _ change: (inout LayoutDocument) -> Void) {
+    /// For changes to a surface on every display at once, such as giving a display widgets of its own. `target` is
+    /// where the editor goes to show it when it's undone.
+    func updateDocument(_ target: LayoutTarget, as edit: LayoutEdit, _ change: (inout LayoutDocument) -> Void) {
         var changed = document
         change(&changed)
         guard changed != document else { return }
+        let earlier = document
         document = changed
-        didChange(surface)
+        recordUndo(of: edit, on: target, from: earlier)
+        didChange(Surface.allCases.filter { changed.differs(from: earlier, on: $0) })
     }
 
-    private func didChange(_ surface: Surface) {
+    private func didChange(_ surfaces: [Surface]) {
+        guard !surfaces.isEmpty else { return }
         save()
-        for handler in handlers { handler(surface) }
+        for surface in surfaces {
+            for handler in handlers { handler(surface) }
+        }
+    }
+
+    // MARK: Undo
+
+    func undo() {
+        if undoManager.canUndo { undoManager.undo() }
+    }
+
+    func redo() {
+        if undoManager.canRedo { undoManager.redo() }
+    }
+
+    /// Makes the changes `changes` makes one step to undo, named after the last of them, such as a setup used on
+    /// both surfaces.
+    func asOneStep(_ changes: () -> Void) {
+        // The step begins with its first change, so one that changes nothing leaves nothing to undo.
+        stepDepth += 1
+        changes()
+        stepDepth -= 1
+        if stepDepth == 0, stepIsOpen {
+            stepIsOpen = false
+            undoManager.endUndoGrouping()
+        }
+    }
+
+    /// Keeps the layouts as they were to go back to, unless this change carries on the one before (`LayoutEdit.key`).
+    private func recordUndo(of edit: LayoutEdit, on target: LayoutTarget, from earlier: LayoutDocument) {
+        guard coalescing.startsStep(for: edit.key, at: ProcessInfo.processInfo.systemUptime) else { return }
+        registerRevert(to: earlier, named: edit.name, target: target, widget: edit.widget)
+    }
+
+    private func registerRevert(to earlier: LayoutDocument, named name: String, target: LayoutTarget,
+                                widget: WidgetInstance.ID?) {
+        // A group is open already in a step `asOneStep` began, and may be while undoing or redoing.
+        let opensGroup = undoManager.groupingLevel == 0
+        if opensGroup { undoManager.beginUndoGrouping() }
+        undoManager.registerUndo(withTarget: self) { model in
+            model.revert(to: earlier, named: name, target: target, widget: widget)
+        }
+        undoManager.setActionName(name)
+        guard opensGroup else { return }
+        if stepDepth > 0 {
+            stepIsOpen = true
+        } else {
+            undoManager.endUndoGrouping()
+        }
+    }
+
+    /// Puts the layouts back as they were, keeping them as they are now to redo (or, when redoing, to undo again).
+    private func revert(to earlier: LayoutDocument, named name: String, target: LayoutTarget, widget: WidgetInstance.ID?) {
+        let current = document
+        registerRevert(to: current, named: name, target: target, widget: widget)
+        coalescing.reset()
+        document = earlier
+        didChange(Surface.allCases.filter { earlier.differs(from: current, on: $0) })
+        reverted = Reverted(count: (reverted?.count ?? 0) + 1, target: target, widget: widget)
+    }
+
+    private func undoChanged() {
+        let undoName = undoManager.canUndo ? undoManager.undoActionName : nil
+        let redoName = undoManager.canRedo ? undoManager.redoActionName : nil
+        if undoName != self.undoName { self.undoName = undoName }
+        if redoName != self.redoName { self.redoName = redoName }
     }
 
     /// The display as widgets are placed on it: on the lock screen, with the clock and login kept clear, and on the
@@ -141,5 +245,30 @@ final class LayoutModel {
         } catch {
             Self.log.error("Couldn't save layouts.json: \(String(describing: error), privacy: .public)")
         }
+    }
+}
+
+/// A change to the layouts as undo sees it.
+struct LayoutEdit {
+    /// What Undo and Redo call it, after their own word: "Undo Move Clock".
+    var name: String
+    /// Changes with the same key, each soon after the last, are undone together: a slider dragged, text typed, a
+    /// widget nudged with the arrow keys. Without one, it's undone on its own.
+    var key: Key?
+    /// The widget it's about, selected again when it's undone or redone, if it's there.
+    var widget: WidgetInstance.ID?
+
+    init(_ name: String, key: Key? = nil, widget: WidgetInstance.ID? = nil) {
+        self.name = name
+        self.key = key
+        self.widget = widget
+    }
+
+    enum Key: Hashable {
+        case move(WidgetInstance.ID)
+        case options(WidgetInstance.ID)
+        case corners(WidgetInstance.ID)
+        case background(WidgetInstance.ID)
+        case theme(Surface)
     }
 }

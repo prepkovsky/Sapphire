@@ -107,6 +107,22 @@ struct DisplayLayoutTests {
         #expect(!document.hasOwnLayout(tv, on: .desktop))
     }
 
+    @Test func tellsWhichSurfacesChanged() {
+        let earlier = self.document
+        var document = earlier
+        #expect(!document.differs(from: earlier, on: .lockScreen))
+
+        // A display's own widgets count, even when the shared ones are the same.
+        document.giveOwnLayout(to: studio, named: "Studio Display", on: .lockScreen)
+        #expect(document.differs(from: earlier, on: .lockScreen))
+        #expect(!document.differs(from: earlier, on: .desktop))
+
+        let withStudio = document
+        document.desktop.theme.cornerRadius = 4
+        #expect(!document.differs(from: withStudio, on: .lockScreen))
+        #expect(document.differs(from: withStudio, on: .desktop))
+    }
+
     @Test func theThemeReachesEveryDisplaysWidgets() {
         var document = LayoutDocument(
             lockScreen: SurfaceLayout(widgets: [WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.2, y: 0.3), font: .serif)]),

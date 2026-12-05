@@ -40,6 +40,15 @@ final class Sharing {
     /// The layouts as they were before the last setup was used, to put back until Sapphire quits.
     private(set) var replaced: Replaced?
 
+    /// What the editor offers to put back: the last setup used, while putting back would change something, so not
+    /// once the setup has been undone (and again if it's redone).
+    var putBackOffer: Replaced? {
+        guard let replaced,
+              replaced.surfaces.contains(where: { layouts.document.differs(from: replaced.document, on: $0) })
+        else { return nil }
+        return replaced
+    }
+
     /// Brings up the editor, where files that come in are shown. Set by `AppServices`.
     @ObservationIgnored var showEditor: () -> Void = {}
     @ObservationIgnored private var queue: [Incoming] = []
@@ -144,10 +153,12 @@ final class Sharing {
     func use(_ setup: Setup, on surfaces: [Surface], keeping kept: Set<LayoutTarget> = []) {
         let before = layouts.document
         let used = surfaces.filter { setup.layouts[$0] != nil }
-        for surface in used {
-            guard let layout = setup.layouts[surface] else { continue }
-            let keptDisplays = Set(kept.filter { $0.surface == surface }.compactMap(\.display))
-            layouts.replace(surface, with: layout, keepingOwnWidgetsOf: keptDisplays)
+        layouts.asOneStep {
+            for surface in used {
+                guard let layout = setup.layouts[surface] else { continue }
+                let keptDisplays = Set(kept.filter { $0.surface == surface }.compactMap(\.display))
+                layouts.replace(surface, with: layout, keepingOwnWidgetsOf: keptDisplays)
+            }
         }
         guard !used.isEmpty else { return }
         replaced = Replaced(setupName: setup.name, surfaces: used, document: before)
@@ -155,7 +166,9 @@ final class Sharing {
 
     func putBack() {
         guard let replaced else { return }
-        for surface in replaced.surfaces { layouts.restore(surface, from: replaced.document) }
+        layouts.asOneStep {
+            for surface in replaced.surfaces { layouts.restore(surface, from: replaced.document) }
+        }
         self.replaced = nil
     }
 
@@ -168,8 +181,10 @@ final class Sharing {
     func add(_ theme: NamedTheme, usingOn surfaces: [Surface]) {
         do {
             let installed = try themes.install(theme)
-            for surface in surfaces {
-                layouts.updateTheme(on: surface) { $0 = installed.theme.withFont($0.font) }
+            layouts.asOneStep {
+                for surface in surfaces {
+                    layouts.updateTheme(on: surface) { $0 = installed.theme.withFont($0.font) }
+                }
             }
         } catch {
             problem = "Couldn't add the theme: \(error.localizedDescription)"

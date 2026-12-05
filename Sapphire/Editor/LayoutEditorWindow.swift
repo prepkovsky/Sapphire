@@ -10,6 +10,7 @@ import SwiftUI
 @Observable
 final class LayoutEditorWindow {
     @ObservationIgnored private var window: NSWindow?
+    @ObservationIgnored private var windowDelegate: EditorWindowDelegate?
     @ObservationIgnored private var closeObserver: NSObjectProtocol?
     @ObservationIgnored private let layouts: LayoutModel
     @ObservationIgnored private let widgets: WidgetServices
@@ -43,6 +44,9 @@ final class LayoutEditorWindow {
         window.isReleasedWhenClosed = false
         window.toolbarStyle = .unified
         window.contentMinSize = NSSize(width: 960, height: 560)
+        let windowDelegate = EditorWindowDelegate(layouts: layouts)
+        window.delegate = windowDelegate
+        self.windowDelegate = windowDelegate
         let hostingView = NSHostingView(rootView: content())
         // Lets SwiftUI put the sidebar and inspector buttons in the window's toolbar.
         hostingView.sceneBridgingOptions = [.toolbars, .title]
@@ -75,8 +79,45 @@ final class LayoutEditorWindow {
 
     private func windowClosed() {
         window?.contentView = nil
+        window?.delegate = nil
         window = nil
+        windowDelegate = nil
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         closeObserver = nil
+    }
+}
+
+/// Gives the editor's window the layouts' undo history, for ⌘Z and ⇧⌘Z in the Edit menu, except while text is being
+/// typed: a field then undoes its own typing first, as text fields do everywhere, and the typing is one step in the
+/// layouts' history once the field is left.
+final class EditorWindowDelegate: NSObject, NSWindowDelegate {
+    private let layouts: LayoutModel
+    private let typing = UndoManager()
+    /// The field `typing` holds the undo for. A field's undo makes no sense in another one, so it's dropped when
+    /// typing moves to another field or ends.
+    private weak var typedIn: AnyObject?
+
+    init(layouts: LayoutModel) {
+        self.layouts = layouts
+    }
+
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        guard let text = window.firstResponder as? NSTextView, text.isEditable else {
+            if typedIn != nil { stopTyping() }
+            return layouts.undoManager
+        }
+        // A text field is edited by the window's one shared text view, which stands in for it: the field is its delegate.
+        var field: AnyObject = text
+        if text.isFieldEditor, let delegate = text.delegate { field = delegate }
+        if field !== typedIn {
+            stopTyping()
+            typedIn = field
+        }
+        return typing
+    }
+
+    private func stopTyping() {
+        typing.removeAllActions()
+        typedIn = nil
     }
 }

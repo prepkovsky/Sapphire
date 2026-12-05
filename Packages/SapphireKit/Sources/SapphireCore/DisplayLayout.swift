@@ -130,6 +130,16 @@ extension LayoutDocument {
         }
     }
 
+    /// Whether the surface looks different in `other` on any display: its shared layout, or a display's own widgets.
+    public func differs(from other: LayoutDocument, on surface: Surface) -> Bool {
+        self[surface] != other[surface] || ownWidgets(on: surface) != other.ownWidgets(on: surface)
+    }
+
+    private func ownWidgets(on surface: Surface) -> [DisplayID: [WidgetInstance]] {
+        Dictionary(displays.compactMap { display in display[surface].map { (display.id, $0) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
     /// Every widget on the surface: the shared ones, then each display's own.
     public func allWidgets(on surface: Surface) -> [WidgetInstance] {
         self[surface].widgets + displays.flatMap { $0[surface] ?? [] }

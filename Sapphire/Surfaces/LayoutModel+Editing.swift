@@ -9,6 +9,12 @@ extension LayoutModel {
         document.layout(for: target).widgets.first { $0.id == id }
     }
 
+    /// An action on a widget as Undo names it, such as "Move Clock".
+    private func edit(_ action: String, _ id: WidgetInstance.ID, on target: LayoutTarget, key: LayoutEdit.Key? = nil) -> LayoutEdit {
+        let name = widget(id, on: target).flatMap { WidgetCatalog.kind($0.kind)?.displayName }
+        return LayoutEdit(name.map { "\(action) \($0)" } ?? action, key: key, widget: id)
+    }
+
     /// Adds a widget in the first free spot from the top left, at its default size or, if that doesn't fit, a
     /// smaller one. Returns `nil` if there's no room at all.
     @discardableResult
@@ -39,10 +45,11 @@ extension LayoutModel {
         let space = space(on: target)
         let sizes = [kind.defaultSize] + kind.sizes.dropFirst().sorted { $0.area < $1.area }
         var added: WidgetInstance?
-        update(target) { layout in
+        let id = UUID()
+        update(target, as: LayoutEdit("Add \(kind.displayName)", widget: id)) { layout in
             for size in sizes {
                 guard let center = place(layout, size) else { continue }
-                let widget = WidgetInstance(kind: kind.id, size: size, center: center, options: kind.defaultOptions)
+                let widget = WidgetInstance(id: id, kind: kind.id, size: size, center: center, options: kind.defaultOptions)
                 if layout.add(widget, in: space) {
                     added = widget
                     return true
@@ -58,7 +65,7 @@ extension LayoutModel {
     func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, on target: LayoutTarget) -> Bool {
         if widget(id, on: target)?.size == size { return true }
         let space = space(on: target)
-        return update(target) { $0.resize(id, to: size, in: space) }
+        return update(target, as: edit("Resize", id, on: target)) { $0.resize(id, to: size, in: space) }
     }
 
     /// Resizes with the top-left corner at `corner`, in the main display's points, or as near it as the new size
@@ -66,7 +73,7 @@ extension LayoutModel {
     @discardableResult
     func resizeWidget(_ id: WidgetInstance.ID, to size: WidgetSize, corner: CGPoint, on target: LayoutTarget) -> Bool {
         let space = space(on: target)
-        return update(target) { $0.resize(id, to: size, corner: corner, in: space) }
+        return update(target, as: edit("Resize", id, on: target)) { $0.resize(id, to: size, corner: corner, in: space) }
     }
 
     /// Moves a widget so its centre is at `center`, or as near it as it fits within `reach` points, on the target's
@@ -76,7 +83,8 @@ extension LayoutModel {
         guard let widget = widget(id, on: target) else { return false }
         if widget.center == center { return true }
         let space = space(on: target)
-        return update(target) { layout in
+        // Moves of one widget run together, so a widget nudged with the arrow keys goes back in one step.
+        return update(target, as: edit("Move", id, on: target, key: .move(id))) { layout in
             guard let place = layout.nearestFreeCenter(for: widget.size, near: center, in: space, ignoring: id, within: reach)
             else { return false }
             return layout.move(id, to: place, in: space)
@@ -95,7 +103,7 @@ extension LayoutModel {
     }
 
     func removeWidget(_ id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: edit("Delete", id, on: target)) { layout in
             layout.remove(id)
             return true
         }
@@ -103,7 +111,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the widget's default.
     func setPrivacy(_ privacy: PrivacyLevel?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Lock Screen Privacy", widget: id)) { layout in
             layout.setPrivacy(privacy, for: id)
             return true
         }
@@ -111,7 +119,7 @@ extension LayoutModel {
 
     /// Picks a layout for the widget's current size.
     func setVariant(_ variant: String, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Layout", widget: id)) { layout in
             layout.setVariant(variant, for: id)
             return true
         }
@@ -119,7 +127,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the theme's.
     func setMonochrome(_ isMonochrome: Bool?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Monochrome", widget: id)) { layout in
             layout.setMonochrome(isMonochrome, for: id)
             return true
         }
@@ -127,7 +135,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the theme's.
     func setFont(_ font: WidgetFont?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Font", widget: id)) { layout in
             layout.setFont(font, for: id)
             return true
         }
@@ -135,7 +143,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the theme's.
     func setCornerRadius(_ radius: Double?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Corners", key: .corners(id), widget: id)) { layout in
             layout.setCornerRadius(radius, for: id)
             return true
         }
@@ -143,7 +151,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the theme's.
     func setShadow(_ hasShadow: Bool?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Shadow", widget: id)) { layout in
             layout.setShadow(hasShadow, for: id)
             return true
         }
@@ -151,7 +159,7 @@ extension LayoutModel {
 
     /// The widget takes the theme's corners and shadow again, in one change.
     func useThemeShape(for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Use Theme's Shape", widget: id)) { layout in
             layout.setCornerRadius(nil, for: id)
             layout.setShadow(nil, for: id)
             return true
@@ -160,7 +168,7 @@ extension LayoutModel {
 
     /// `nil` goes back to the theme's.
     func setBackground(_ background: WidgetBackground?, for id: WidgetInstance.ID, on target: LayoutTarget) {
-        update(target) { layout in
+        update(target, as: LayoutEdit("Background", key: .background(id), widget: id)) { layout in
             layout.setBackground(background, for: id)
             return true
         }
@@ -168,7 +176,7 @@ extension LayoutModel {
 
     /// Changes the surface's theme, which every widget on every display follows unless it has its own look.
     func updateTheme(on surface: Surface, _ change: (inout Theme) -> Void) {
-        update(LayoutTarget(surface: surface)) { layout in
+        update(LayoutTarget(surface: surface), as: LayoutEdit("Theme", key: .theme(surface))) { layout in
             change(&layout.theme)
             return true
         }
@@ -176,22 +184,30 @@ extension LayoutModel {
 
     /// Every widget on the surface, on every display, takes the theme's whole look again.
     func useThemeForAllWidgets(on surface: Surface) {
-        updateDocument(surface) { $0.useThemeForAllWidgets(on: surface) }
+        updateDocument(LayoutTarget(surface: surface), as: LayoutEdit("Use Theme for All Widgets")) {
+            $0.useThemeForAllWidgets(on: surface)
+        }
     }
 
     /// Gives the display widgets of its own on the surface, starting as copies of those it showed.
     func giveOwnLayout(to display: DisplayInfo, on surface: Surface) {
-        updateDocument(surface) { $0.giveOwnLayout(to: display.id, named: display.name, on: surface) }
+        updateDocument(LayoutTarget(surface: surface, display: display.id), as: LayoutEdit("Own Widgets for \(display.name)")) {
+            $0.giveOwnLayout(to: display.id, named: display.name, on: surface)
+        }
     }
 
     /// The display shows the shared widgets on the surface again; its own are gone.
     func removeOwnLayout(of display: DisplayID, on surface: Surface) {
-        updateDocument(surface) { $0.removeOwnLayout(of: display, on: surface) }
+        updateDocument(LayoutTarget(surface: surface, display: display), as: LayoutEdit("Use Shared Widgets")) {
+            $0.removeOwnLayout(of: display, on: surface)
+        }
     }
 
     /// Removes the display's own widgets on both surfaces, for one that's no longer used.
     func forgetDisplay(_ display: DisplayID) {
-        for surface in Surface.allCases { removeOwnLayout(of: display, on: surface) }
+        updateDocument(LayoutTarget(surface: .lockScreen, display: display), as: LayoutEdit("Forget Display")) { document in
+            for surface in Surface.allCases { document.removeOwnLayout(of: display, on: surface) }
+        }
     }
 
     /// A widget's options as its own type, or the defaults if they don't decode.
@@ -206,7 +222,9 @@ extension LayoutModel {
         var options = Self.options(of: widget, as: type)
         change(&options)
         guard let encoded = try? JSONValue(encoding: options) else { return }
-        update(target) { layout in
+        // Typing runs together, so a note's text goes back in one step rather than a letter at a time.
+        let name = "\(WidgetCatalog.kind(widget.kind)?.displayName ?? "Widget") Settings"
+        update(target, as: LayoutEdit(name, key: .options(id), widget: id)) { layout in
             layout.setOptions(encoded, for: id)
             return true
         }
@@ -255,7 +273,7 @@ extension LayoutModel {
     /// `kept`, which keep theirs, in the new theme, since every display shares the surface's.
     func replace(_ surface: Surface, with layout: SurfaceLayout, keepingOwnWidgetsOf kept: Set<DisplayID> = []) {
         let fitted = layout.shown(in: space(on: LayoutTarget(surface: surface)))
-        updateDocument(surface) { document in
+        updateDocument(LayoutTarget(surface: surface), as: LayoutEdit("Use Setup")) { document in
             document[surface] = fitted
             document.removeOwnLayouts(on: surface, except: kept)
         }
@@ -263,6 +281,6 @@ extension LayoutModel {
 
     /// Puts the surface back exactly as it was in `earlier`, on every display.
     func restore(_ surface: Surface, from earlier: LayoutDocument) {
-        updateDocument(surface) { $0.restore(surface, from: earlier) }
+        updateDocument(LayoutTarget(surface: surface), as: LayoutEdit("Put Yours Back")) { $0.restore(surface, from: earlier) }
     }
 }

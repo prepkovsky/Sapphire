@@ -54,6 +54,25 @@ final class EditorModel {
         sizeAnchor = (id, corner, resized.center)
         notice = nil
     }
+
+    /// Goes to where an undone or redone change was, with its widget selected if it's there, so it's never undone
+    /// out of sight. A change to the shared widgets stays on the display being shown.
+    func reveal(_ change: LayoutModel.Reverted, in layouts: LayoutModel) {
+        surface = change.target.surface
+        if let display = change.target.display {
+            if display == LayoutModel.mainDisplayID {
+                self.display = nil
+            } else if layouts.displays.contains(where: { $0.id == display }) {
+                self.display = display
+            }
+        }
+        if let widget = change.widget, layouts.widget(widget, on: target) != nil {
+            selection = widget
+        } else if let selection, layouts.widget(selection, on: target) == nil {
+            self.selection = nil
+        }
+        notice = nil
+    }
 }
 
 /// The editor: surfaces and the widget library on the left, the canvas in the middle, and the selected widget's
@@ -75,6 +94,13 @@ struct EditorView: View {
 
     private var style: EditorStyle { styleOverride ?? pickedStyle }
 
+    /// Ends typing in a field, so what's typed is part of what the toolbar's Undo takes back. ⌘Z while typing
+    /// undoes in the field first (`EditorWindowDelegate`).
+    private func finishTyping() {
+        guard let window = NSApp.keyWindow, window.firstResponder is NSText else { return }
+        window.makeFirstResponder(nil)
+    }
+
     var body: some View {
         @Bindable var sharing = sharing
         NavigationSplitView {
@@ -88,6 +114,24 @@ struct EditorView: View {
                 }
         }
         .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button {
+                    finishTyping()
+                    layouts.undo()
+                } label: {
+                    Label("Undo", systemImage: "arrow.uturn.backward")
+                }
+                .help(layouts.undoName.map { "Undo \($0) (⌘Z)" } ?? "Nothing to undo")
+                .disabled(layouts.undoName == nil)
+                Button {
+                    finishTyping()
+                    layouts.redo()
+                } label: {
+                    Label("Redo", systemImage: "arrow.uturn.forward")
+                }
+                .help(layouts.redoName.map { "Redo \($0) (⇧⌘Z)" } ?? "Nothing to redo")
+                .disabled(layouts.redoName == nil)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsSetups = true
@@ -138,6 +182,9 @@ struct EditorView: View {
         }
         .environment(\.editorStyle, style)
         .frame(minWidth: 960, minHeight: 560)
+        .onChange(of: layouts.reverted) { _, change in
+            if let change { editor.reveal(change, in: layouts) }
+        }
         .sheet(isPresented: $showsSetups) {
             SetupGallery()
         }

@@ -102,7 +102,7 @@ struct EditorCanvas: View {
         let message = Group {
             if let notice = editor.notice {
                 Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            } else if let replaced = sharing.replaced {
+            } else if let replaced = sharing.putBackOffer {
                 // A setup was just used: offer to undo it, until the next one or Sapphire quits.
                 HStack(spacing: 10) {
                     Label("Using the “\(replaced.setupName)” setup.", systemImage: "square.and.arrow.down.fill")
@@ -116,7 +116,7 @@ struct EditorCanvas: View {
         .font(.callout)
         switch style {
         case .minimal:
-            if editor.notice != nil || sharing.replaced != nil {
+            if editor.notice != nil || sharing.putBackOffer != nil {
                 Divider()
                 HStack { message; Spacer() }
                     .padding(.horizontal, 16)
