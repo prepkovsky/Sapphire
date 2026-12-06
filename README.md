@@ -6,7 +6,7 @@ Free, open-source widgets for your Mac's lock screen and desktop. The first one 
 
 ## Features
 
-- Widgets on the **lock screen** and the **desktop**, placed anywhere in an editor with alignment guides and undo. You can also drag them into place on the real lock screen.
+- Widgets on the **lock screen** and the **desktop**, placed anywhere in an editor with alignment guides and undo. You can also drag them into place on the real lock screen, or remove them all at once to start over.
 - 21 widgets, each with a few layouts per size:
   - **Music:** Now Playing (with artwork and controls) and Lyrics
   - **Time:** Clock, Date, World Clocks, Countdown, Year Progress and Focus Timer
