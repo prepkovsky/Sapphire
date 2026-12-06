@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuBarContent: View {
     @Bindable var lockScreen: LockScreenHost
     @Bindable var desktop: DesktopHost
+    @Bindable var island: IslandHost
     let editor: LayoutEditorWindow
     @Bindable var launchAtLogin: LaunchAtLogin
     let nowPlaying: NowPlayingState
@@ -25,6 +26,7 @@ struct MenuBarContent: View {
             Text(problem)
         }
         Toggle("Widgets on Desktop", isOn: $desktop.isEnabled)
+        Toggle("Now Playing Island", isOn: $island.isEnabled)
         Button("Edit Widgets…") {
             editor.show()
         }

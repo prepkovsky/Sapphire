@@ -3,6 +3,9 @@
 <plist version="1.0">
 <!-- Merged with the keys Xcode generates from the build settings. Only what build settings can't say goes here. -->
 <dict>
+	<!-- Xcode doesn't pass this one on from an INFOPLIST_KEY_ build setting. -->
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Sapphire measures the bass of what your Mac plays for the Now Playing island's bass chart. Nothing is recorded or kept.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

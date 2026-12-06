@@ -7,6 +7,8 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             WidgetsSettingsView()
                 .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
+            IslandSettingsView()
+                .tabItem { Label("Island", systemImage: "rectangle.topthird.inset.filled") }
             AboutSettingsView()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }

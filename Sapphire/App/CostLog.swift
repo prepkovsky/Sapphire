@@ -9,6 +9,8 @@ import OSLog
 final class CostLog {
     /// The widgets shown at the end of a period, which are those shown during it. Set once the hosts exist.
     var shownWidgets: () -> (lockScreen: Int, desktop: Int) = { (0, 0) }
+    /// Whether the Now Playing island was on screen at the end of a period.
+    var islandShown: () -> Bool = { false }
 
     private let lockState: LockStateMonitor
     private let helperProcesses: () -> [pid_t]
@@ -53,7 +55,8 @@ final class CostLog {
             memory=\(end.appFootprint, format: .fixed(precision: 1), privacy: .public) \
             helperCPU=\(helperCPU, format: .fixed(precision: 3), privacy: .public) \
             helperMemory=\(end.helperFootprint, format: .fixed(precision: 1), privacy: .public) \
-            lockScreenWidgets=\(widgets.lockScreen, privacy: .public) desktopWidgets=\(widgets.desktop, privacy: .public)
+            lockScreenWidgets=\(widgets.lockScreen, privacy: .public) desktopWidgets=\(widgets.desktop, privacy: .public) \
+            island=\(self.islandShown() ? 1 : 0, privacy: .public)
             """)
     }
 

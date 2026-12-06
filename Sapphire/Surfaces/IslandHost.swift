@@ -1,0 +1,206 @@
+import AppKit
+import NowPlayingKit
+import OSLog
+import SapphireWidgets
+import SwiftUI
+
+/// Now Playing as an island floating just under the menu bar of the main display (`NowPlayingIsland`), over every
+/// window, full-screen apps included, and on every Space. It shows while a song or video is loaded, playing or paused, and a click opens the
+/// app playing it. While that app is in front, the island steps aside. Off until turned on.
+///
+/// Nothing shows while the Mac is locked or nothing can be seen (`LockStateMonitor.isScreenVisible`), and the
+/// now-playing adapter only runs for it while it's on and something could be seen.
+@Observable
+final class IslandHost {
+    var isEnabled = UserDefaults.standard.bool(forKey: IslandHost.enabledKey) {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
+            log.notice("Island \(self.isEnabled ? "on" : "off", privacy: .public)")
+            refresh()
+        }
+    }
+
+    /// The bass chart follows the sound rather than bouncing on its own. Turned on in Settings, which asks macOS.
+    var showsBassChart = UserDefaults.standard.bool(forKey: IslandHost.bassChartKey) {
+        didSet {
+            guard showsBassChart != oldValue else { return }
+            UserDefaults.standard.set(showsBassChart, forKey: Self.bassChartKey)
+            panel?.setContent(content())
+        }
+    }
+
+    /// The line being sung, beside the title, with the island wider for it. Off until turned on in Settings: each
+    /// song's title, artist, album and length are sent to LRCLIB to find its lyrics.
+    var showsLyrics = UserDefaults.standard.bool(forKey: IslandHost.lyricsKey) {
+        didSet {
+            guard showsLyrics != oldValue else { return }
+            UserDefaults.standard.set(showsLyrics, forKey: Self.lyricsKey)
+            panel?.setContent(content())
+            placePanel()
+        }
+    }
+
+    /// Whether the island is on screen now.
+    private(set) var isShown = false
+
+    @ObservationIgnored private let lockState: LockStateMonitor
+    @ObservationIgnored private let nowPlaying: NowPlayingState
+    @ObservationIgnored private let widgets: WidgetServices
+    @ObservationIgnored private var panel: WidgetPanel?
+    @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var frontmostApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    @ObservationIgnored private var emptyCheck: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    private static let enabledKey = "Island.enabled"
+    private static let bassChartKey = "Island.bassChart"
+    private static let lyricsKey = "Island.lyrics"
+    /// Over every window, but under the menus that open from the menu bar, which may reach down over it.
+    private static let windowLevel = NSWindow.Level.statusBar
+    /// Space between the menu bar and the island.
+    private static let gap: CGFloat = 8
+    private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "IslandHost")
+
+    init(lockState: LockStateMonitor, nowPlaying: NowPlayingState, widgets: WidgetServices) {
+        self.lockState = lockState
+        self.nowPlaying = nowPlaying
+        self.widgets = widgets
+        lockState.addHandler { [weak self] in self?.refresh() }
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                           object: nil, queue: .main) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                self?.frontmostApp = app?.bundleIdentifier
+                self?.update()
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placePanel() }
+        })
+        refresh()
+    }
+
+    /// Starts or stops following what's playing, as the island is turned on and the screen locks or wakes.
+    private func refresh() {
+        let active = isEnabled && !lockState.isLocked && lockState.isScreenVisible
+        guard active != isActive else { return }
+        isActive = active
+        if active {
+            nowPlaying.beginUse()
+            follow()
+        } else {
+            nowPlaying.endUse()
+            emptyCheck?.cancel()
+        }
+        update()
+    }
+
+    /// Calls `update()` whenever what's playing changes, for as long as the island is active.
+    private func follow() {
+        withObservationTracking {
+            _ = nowPlaying.snapshot
+            _ = nowPlaying.problem
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isActive else { return }
+                self.update()
+                self.follow()
+            }
+        }
+    }
+
+    private func update() {
+        let shows = isActive && nowPlaying.isAvailable && hasSomethingLoaded && !isPlayingAppInFront
+        guard shows != isShown else { return }
+        isShown = shows
+        if shows { show() } else { hide() }
+    }
+
+    /// A gap between songs doesn't count as nothing loaded until it has lasted `NowPlayingWidget.emptyDelay`.
+    private var hasSomethingLoaded: Bool {
+        guard let emptySince = nowPlaying.emptySince else { return true }
+        let hideAt = emptySince.addingTimeInterval(NowPlayingWidget.emptyDelay)
+        guard hideAt > .now else { return false }
+        emptyCheck?.cancel()
+        emptyCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(hideAt.timeIntervalSinceNow))
+            guard !Task.isCancelled else { return }
+            self?.update()
+        }
+        return isShown
+    }
+
+    private var isPlayingAppInFront: Bool {
+        guard let playing = nowPlaying.snapshot?.sourceBundleID else { return false }
+        return playing == frontmostApp
+    }
+
+    private func show() {
+        hide(animated: false)
+        guard let screen = NSScreen.screens.first else { return }
+        let panel = WidgetPanel(frame: Self.frame(on: screen, showsLyrics: showsLyrics), content: EmptyView())
+        panel.level = Self.windowLevel
+        // Follows the rounded corners, and sets the island off from a dark window under it.
+        panel.hasShadow = true
+        // On every Space and over full-screen apps, left in place by Mission Control.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        self.panel = panel
+        panel.setContent(content())
+        panel.orderFrontRegardless()
+        log.notice("Island shown (\(self.nowPlaying.snapshot?.sourceBundleID ?? "unknown app", privacy: .public))")
+    }
+
+    private func hide(animated: Bool = true) {
+        guard let panel else { return }
+        self.panel = nil
+        guard animated else {
+            panel.close()
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            panel.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated { panel.close() }
+        }
+        log.notice("Island hidden")
+    }
+
+    private func placePanel() {
+        guard let panel, let screen = NSScreen.screens.first else { return }
+        panel.setFrame(Self.frame(on: screen, showsLyrics: showsLyrics), display: true)
+    }
+
+    private func content() -> some View {
+        NowPlayingIsland(showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in self?.openPlayingApp() }
+            .widgetServices(widgets)
+    }
+
+    /// The island's window, centred a little under the menu bar, or under the top of the screen while the menu bar
+    /// hides itself.
+    static func frame(on screen: NSScreen, showsLyrics: Bool) -> CGRect {
+        let frame = screen.frame
+        let menuBar = frame.maxY - screen.visibleFrame.maxY
+        let size = NowPlayingIsland.size(showsLyrics: showsLyrics)
+        return CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.maxY - menuBar - gap - size.height,
+                      width: size.width, height: size.height)
+    }
+
+    /// Brings the playing app to the front, as clicking it in the Dock would, which also opens a window if it has
+    /// none. For a browser, that's the browser: which tab plays isn't known.
+    func openPlayingApp() {
+        guard let id = nowPlaying.snapshot?.sourceBundleID,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        else {
+            log.notice("Island clicked, but the playing app isn't known")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [log] _, error in
+            if let error { log.error("Couldn't open \(id, privacy: .public): \(error.localizedDescription, privacy: .public)") }
+        }
+    }
+}
