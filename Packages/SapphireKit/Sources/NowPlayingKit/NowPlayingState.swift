@@ -137,6 +137,7 @@ public final class NowPlayingState {
 
     public func send(_ command: PlaybackCommand) async {
         guard let source else { return }
+        if command == .previousTrack { smoother.expectRestart() }
         do {
             try await source.send(command)
         } catch {

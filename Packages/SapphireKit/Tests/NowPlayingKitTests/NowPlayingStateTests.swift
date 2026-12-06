@@ -71,6 +71,92 @@ struct SnapshotSmootherTests {
         #expect(smoother.seeked(to: 10) == nil)
         #expect(smoother.receive(song(elapsed: nil, at: 10))?.elapsed == nil)
     }
+
+    private func item(_ id: String, elapsed: TimeInterval, at offset: TimeInterval, rate: Double = 1,
+                      artwork: Data? = Data([1])) -> NowPlayingSnapshot {
+        var snapshot = song(elapsed: elapsed, artwork: artwork, at: offset, rate: rate)
+        snapshot.itemID = id
+        return snapshot
+    }
+
+    private func position(_ snapshot: NowPlayingSnapshot?, at offset: TimeInterval) -> TimeInterval? {
+        snapshot?.elapsed(at: start.addingTimeInterval(offset))
+    }
+
+    @Test func ignoresSpotifysFalseRestart() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        // As seen: a new item 50 s in, at 0.19 s, while the song plays on.
+        #expect(position(smoother.receive(item("B", elapsed: 0.19, at: 50)), at: 60) == 60)
+    }
+
+    @Test func keepsIgnoringItUntilThePlayerReportsAgain() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        _ = smoother.receive(item("B", elapsed: 0.19, at: 50))
+        // Other fields change, and the adapter sends the false position along with them.
+        #expect(position(smoother.receive(item("B", elapsed: 0.19, at: 50, artwork: Data([2]))), at: 60) == 60)
+        // Paused: a position of its own.
+        #expect(position(smoother.receive(item("B", elapsed: 70, at: 70, rate: 0)), at: 80) == 70)
+    }
+
+    @Test func believesSpotifysBackButton() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        // As seen: a new item too, but at exactly 0.
+        #expect(smoother.receive(item("B", elapsed: 0, at: 10))?.elapsed == 0)
+    }
+
+    @Test func believesARestartOnTheSameItem() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        #expect(smoother.receive(item("A", elapsed: 0.1, at: 50))?.elapsed == 0.1)
+    }
+
+    @Test func believesARestartAfterPrevious() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        smoother.expectRestart(at: start.addingTimeInterval(49))
+        #expect(smoother.receive(item("B", elapsed: 0.1, at: 50))?.elapsed == 0.1)
+    }
+
+    @Test func previousOnlyCoversTheNextFewSeconds() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        smoother.expectRestart(at: start.addingTimeInterval(20))
+        #expect(position(smoother.receive(item("B", elapsed: 0.1, at: 50)), at: 60) == 60)
+    }
+
+    @Test func believesRepeatOne() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        #expect(smoother.receive(item("B", elapsed: 0.1, at: 199))?.elapsed == 0.1)
+    }
+
+    @Test func ignoresAFalseRestartRightAfterTheStart() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        // Also seen: a new item 1 s in, at 0.06 s.
+        #expect(position(smoother.receive(item("B", elapsed: 0.06, at: 1)), at: 10) == 10)
+    }
+
+    @Test func believesASmallCorrection() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 0, at: 0))
+        #expect(smoother.receive(item("B", elapsed: 0.8, at: 1))?.elapsed == 0.8)
+    }
+
+    @Test func believesARestartAfterAPause() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(item("A", elapsed: 50, at: 0, rate: 0))
+        #expect(smoother.receive(item("B", elapsed: 0.1, at: 10))?.elapsed == 0.1)
+    }
+
+    @Test func believesPlayersWithoutItems() {
+        var smoother = SnapshotSmoother()
+        _ = smoother.receive(song(elapsed: 0))
+        #expect(smoother.receive(song(elapsed: 0.1, at: 50))?.elapsed == 0.1)
+    }
 }
 
 /// Stands in for the adapter: tests push snapshots and read back what was asked of it.

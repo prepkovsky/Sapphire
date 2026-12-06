@@ -100,6 +100,13 @@ struct AdapterStateTests {
         #expect(try state(line(diff: false, spotify)).snapshot(receivedAt: receivedAt)?.mediaType == nil)
     }
 
+    @Test func readsTheItemID() throws {
+        let snapshot = try state(line(diff: false, #"{"title":"Song","contentItemIdentifier":"6DBC4D7A"}"#))
+            .snapshot(receivedAt: receivedAt)
+        #expect(snapshot?.itemID == "6DBC4D7A")
+        #expect(try state(line(diff: false, spotify)).snapshot(receivedAt: receivedAt)?.itemID == nil)
+    }
+
     @Test func needsATitle() throws {
         #expect(try state(line(diff: false, #"{"title":"","playing":true}"#)).snapshot(receivedAt: receivedAt) == nil)
     }

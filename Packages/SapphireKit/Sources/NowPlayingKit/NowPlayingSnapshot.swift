@@ -19,6 +19,9 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
     public var canSeek: Bool
     /// Audio or video, when the player says. Many don't.
     public var mediaType: MediaType?
+    /// The player's ID for what it's playing (MediaRemote's content item), when it gives one. Not a track ID:
+    /// Spotify sometimes makes a new one partway through the same song.
+    public var itemID: String?
 
     public enum MediaType: Sendable {
         case audio, video
@@ -36,7 +39,8 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         sourceBundleID: String? = nil,
         supportedCommands: Set<PlaybackCommand> = [],
         canSeek: Bool = false,
-        mediaType: MediaType? = nil
+        mediaType: MediaType? = nil,
+        itemID: String? = nil
     ) {
         self.title = title
         self.artist = artist
@@ -50,6 +54,7 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         self.supportedCommands = supportedCommands
         self.canSeek = canSeek
         self.mediaType = mediaType
+        self.itemID = itemID
     }
 
     public var isPlaying: Bool { playbackRate > 0 }

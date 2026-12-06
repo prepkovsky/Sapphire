@@ -49,7 +49,8 @@ struct AdapterState {
             sourceBundleID: string("parentApplicationBundleIdentifier") ?? string("bundleIdentifier"),
             supportedCommands: Set(enabledCommandIDs.compactMap(PlaybackCommand.init(mediaRemoteID:))),
             canSeek: enabledCommandIDs.contains(Self.seekToPlaybackPositionID),
-            mediaType: mediaType
+            mediaType: mediaType,
+            itemID: string("contentItemIdentifier")
         )
     }
 
