@@ -59,7 +59,7 @@ struct IslandSettingsView: View {
             Section {
                 Toggle("Show lyrics", isOn: $island.showsLyrics)
             } footer: {
-                Text("The line being sung appears beside the song's title, and the island gets much wider to fit both. To find the lyrics, each song's title, artist, album and length are sent to LRCLIB.")
+                Text("The line being sung appears beside the song's title, and the island gets much wider to fit both. The speech bubble on the island, under the bass chart, turns them on and off too. To find the lyrics, each song's title, artist, album and length are sent to LRCLIB.")
             }
             Section {
                 Toggle("Bass chart follows the music", isOn: bassChart)

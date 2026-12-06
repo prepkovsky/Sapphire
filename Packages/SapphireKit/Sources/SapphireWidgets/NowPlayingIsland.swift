@@ -24,6 +24,8 @@ public struct NowPlayingIsland: View {
     /// Drawn to be scaled down, as in Settings: no blur behind it, still bars, and nothing to click.
     let isPreview: Bool
     let onOpen: () -> Void
+    /// Turns the lyrics on or off, from the button under the bass chart.
+    let onLyrics: () -> Void
 
     /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
     @State private var lastSnapshot: NowPlayingSnapshot?
@@ -43,13 +45,15 @@ public struct NowPlayingIsland: View {
     static let lyricsGap: CGFloat = 8
 
     public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
-                previewLyric: String? = nil, isPreview: Bool = false, onOpen: @escaping () -> Void = {}) {
+                previewLyric: String? = nil, isPreview: Bool = false, onOpen: @escaping () -> Void = {},
+                onLyrics: @escaping () -> Void = {}) {
         self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
         self.previewLyric = previewLyric
         self.isPreview = isPreview
         self.onOpen = onOpen
+        self.onLyrics = onLyrics
     }
 
     /// Much wider with lyrics, so the title keeps its room and most lines fit on two lines of 40 characters or more.
@@ -175,6 +179,8 @@ public struct NowPlayingIsland: View {
                 HStack(spacing: 10) {
                     controls(snapshot)
                     IslandProgress(snapshot: snapshot)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    lyricsButton
                 }
             }
         }
@@ -211,6 +217,21 @@ public struct NowPlayingIsland: View {
         }
         // The back symbol, rather than its wider tap area, lines up with the title.
         .padding(.leading, -5)
+    }
+
+    /// Apple Music's lyrics symbol, filled while they show. Small and in the times' colour, so it doesn't stand out,
+    /// and as wide as the bass chart, so it sits under it.
+    private var lyricsButton: some View {
+        Button(action: onLyrics) {
+            Image(systemName: showsLyrics ? "quote.bubble.fill" : "quote.bubble")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(showsLyrics ? .primary : .secondary)
+                .frame(width: BassChart.size.width, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(IslandControlStyle())
+        .help(showsLyrics ? "Hide Lyrics" : "Show Lyrics, from LRCLIB")
+        .accessibilityLabel(showsLyrics ? "Hide Lyrics" : "Show Lyrics")
     }
 
     private func control(_ symbol: String, _ label: String, _ command: PlaybackCommand?, size: CGFloat) -> some View {

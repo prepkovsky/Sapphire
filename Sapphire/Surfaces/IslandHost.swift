@@ -31,14 +31,14 @@ final class IslandHost {
         }
     }
 
-    /// The line being sung, beside the title, with the island wider for it. Off until turned on in Settings: each
-    /// song's title, artist, album and length are sent to LRCLIB to find its lyrics.
+    /// The line being sung, beside the title, with the island wider for it. Off until turned on in Settings or with
+    /// the island's lyrics button: each song's title, artist, album and length are sent to LRCLIB to find its lyrics.
     var showsLyrics = UserDefaults.standard.bool(forKey: IslandHost.lyricsKey) {
         didSet {
             guard showsLyrics != oldValue else { return }
             UserDefaults.standard.set(showsLyrics, forKey: Self.lyricsKey)
             panel?.setContent(content())
-            placePanel()
+            placePanel(animated: true)
         }
     }
 
@@ -186,14 +186,28 @@ final class IslandHost {
         log.notice("Island hidden")
     }
 
-    private func placePanel() {
+    /// Animated, it widens or narrows from its middle, so it stays centred all the way.
+    private func placePanel(animated: Bool = false) {
         guard let panel, let screen = NSScreen.screens.first else { return }
-        panel.setFrame(Self.frame(on: screen, showsLyrics: showsLyrics), display: true)
+        let frame = Self.frame(on: screen, showsLyrics: showsLyrics)
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            panel.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.3
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(frame, display: true)
+        }
     }
 
     private func content() -> some View {
-        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in self?.openPlayingApp() }
-            .widgetServices(widgets)
+        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in
+            self?.openPlayingApp()
+        } onLyrics: { [weak self] in
+            self?.showsLyrics.toggle()
+        }
+        .widgetServices(widgets)
     }
 
     /// The island's window, centred a little under the menu bar, or under the top of the screen while the menu bar

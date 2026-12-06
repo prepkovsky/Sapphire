@@ -9,7 +9,7 @@ import SwiftUI
 /// sits on the main display. Post the distributed notification `dev.patrikrepkovsky.sapphire.debug.islandSnapshot`
 /// with a JSON string as its object, such as `{"path": "/tmp/island.png", "scale": 2}`. It shows what's playing
 /// now; `"lyric": "A line"` shows lyrics, that line, without looking any up; `"theme": "Glass"` draws it in a built-in
-/// theme instead of its own; `"settings": true` draws the island's Settings tab instead. With `"opensPlayingApp": true` instead of a path, it does what a click on the island does. Debug builds only.
+/// theme instead of its own; `"settings": true` draws the island's Settings tab instead. With `"opensPlayingApp": true` instead of a path, it does what a click on the island does; `"togglesLyrics": true`, what a click on its lyrics button does. Debug builds only.
 final class IslandSnapshot: NSObject {
     private struct Request: Decodable {
         var path: String?
@@ -18,6 +18,7 @@ final class IslandSnapshot: NSObject {
         var theme: String?
         var settings: Bool?
         var opensPlayingApp: Bool?
+        var togglesLyrics: Bool?
     }
 
     private static let name = Notification.Name("dev.patrikrepkovsky.sapphire.debug.islandSnapshot")
@@ -43,6 +44,7 @@ final class IslandSnapshot: NSObject {
             return
         }
         if request.opensPlayingApp == true { island.openPlayingApp() }
+        if request.togglesLyrics == true { island.showsLyrics.toggle() }
         if let path = request.path { Task { await take(request, path: path) } }
     }
 
