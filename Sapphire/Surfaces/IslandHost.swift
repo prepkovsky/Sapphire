@@ -82,6 +82,12 @@ final class IslandHost {
     private static let windowLevel = NSWindow.Level.statusBar
     /// Space between the menu bar and the island.
     private static let gap: CGFloat = 8
+    /// How far above its place the island comes from as it appears, and goes as it hides: from the menu bar's side,
+    /// staying within the gap under it.
+    private static let entranceOffset: CGFloat = 6
+    /// The curve of iOS's sheets: an ease-out that starts gently, since the island comes on its own rather than
+    /// from a click, and then settles softly.
+    private static let easeOut = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
     private let log = Logger(subsystem: "dev.patrikrepkovsky.sapphire", category: "IslandHost")
 
     init(lockState: LockStateMonitor, nowPlaying: NowPlayingState, widgets: WidgetServices) {
@@ -164,10 +170,15 @@ final class IslandHost {
         return playing == frontmostApp
     }
 
+    /// The whole window fades in, its shadow too, and drops into place. Moving the window rather than scaling what's
+    /// in it keeps the shadow the island's shape, and nothing is cut off at the window's edges.
     private func show() {
         hide(animated: false)
         guard let screen = NSScreen.screens.first else { return }
-        let panel = WidgetPanel(frame: Self.frame(on: screen, showsLyrics: isShowingLyrics), content: EmptyView())
+        let frame = Self.frame(on: screen, showsLyrics: isShowingLyrics)
+        let moves = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let panel = WidgetPanel(frame: moves ? frame.offsetBy(dx: 0, dy: Self.entranceOffset) : frame, content: EmptyView())
+        panel.alphaValue = 0
         panel.level = Self.windowLevel
         // Follows the rounded corners, and sets the island off from a dark window under it.
         panel.hasShadow = NowPlayingIsland.castsShadow(theme)
@@ -176,6 +187,15 @@ final class IslandHost {
         self.panel = panel
         panel.setContent(content())
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.4
+            context.timingFunction = Self.easeOut
+            panel.animator().alphaValue = 1
+            if moves { panel.animator().setFrame(frame, display: true) }
+        } completionHandler: {
+            // The shadow takes the shape of what the window showed when it was worked out, maybe before SwiftUI drew.
+            MainActor.assumeIsolated { panel.invalidateShadow() }
+        }
         log.notice("Island shown (\(self.nowPlaying.snapshot?.sourceBundleID ?? "unknown app", privacy: .public))")
     }
 
@@ -186,9 +206,13 @@ final class IslandHost {
             panel.close()
             return
         }
+        // Leaving the way it came.
+        let moves = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
+            context.timingFunction = Self.easeOut
             panel.animator().alphaValue = 0
+            if moves { panel.animator().setFrame(panel.frame.offsetBy(dx: 0, dy: Self.entranceOffset), display: true) }
         } completionHandler: {
             MainActor.assumeIsolated { panel.close() }
         }

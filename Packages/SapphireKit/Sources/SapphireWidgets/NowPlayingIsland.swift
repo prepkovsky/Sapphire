@@ -12,7 +12,6 @@ import SwiftUI
 public struct NowPlayingIsland: View {
     @Environment(NowPlayingState.self) private var state
     @Environment(ThemeColors.self) private var colors
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let theme: Theme
     /// Real bass levels rather than decorative bars, once Settings has asked macOS.
@@ -33,7 +32,6 @@ public struct NowPlayingIsland: View {
 
     /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
     @State private var lastSnapshot: NowPlayingSnapshot?
-    @State private var hasAppeared = false
     @State private var isHovered = false
     @State private var isUsingLyrics = false
 
@@ -103,12 +101,8 @@ public struct NowPlayingIsland: View {
         .environment(\.isWidgetPreview, isPreview)
         .modifier(TintSourceUse(source: background.hasColor ? theme.background.tintSource : nil))
         .onHover { isHovered = $0 && !isPreview }
-        .scaleEffect(hasAppeared || reduceMotion || isPreview ? 1 : 0.85, anchor: .top)
-        .opacity(hasAppeared || isPreview ? 1 : 0)
-        .onAppear {
-            lastSnapshot = state.snapshot
-            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.25)) { hasAppeared = true }
-        }
+        // Its window fades it in and out (`IslandHost`), shadow and all.
+        .onAppear { lastSnapshot = state.snapshot }
         .onChange(of: state.snapshot) { _, snapshot in
             if let snapshot { lastSnapshot = snapshot }
         }

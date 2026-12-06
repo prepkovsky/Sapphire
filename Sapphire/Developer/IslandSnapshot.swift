@@ -90,7 +90,7 @@ final class IslandSnapshot: NSObject {
         window.contentView = hostingView
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
         window.orderFrontRegardless()
-        // Long enough for the appearing spring to settle.
+        // Long enough for a colour from the artwork to fade in.
         try? await Task.sleep(for: .seconds(1.5))
         if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(canvas.width * scale), pixelsHigh: Int(canvas.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
