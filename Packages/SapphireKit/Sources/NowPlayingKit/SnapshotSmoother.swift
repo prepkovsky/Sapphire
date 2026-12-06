@@ -19,6 +19,7 @@ public struct SnapshotSmoother: Sendable {
             if snapshot.duration == nil { snapshot.duration = last.duration }
             if snapshot.artworkData == nil { snapshot.artworkData = last.artworkData }
             if snapshot.elapsed == nil { snapshot.elapsed = last.elapsed(at: snapshot.sampledAt) }
+            if snapshot.mediaType == nil { snapshot.mediaType = last.mediaType }
         }
         current = snapshot
         return snapshot

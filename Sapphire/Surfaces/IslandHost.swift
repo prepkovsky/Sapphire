@@ -31,8 +31,9 @@ final class IslandHost {
         }
     }
 
-    /// The line being sung, beside the title, with the island wider for it. Off until turned on in Settings or with
-    /// the island's lyrics button: each song's title, artist, album and length are sent to LRCLIB to find its lyrics.
+    /// The line being sung, beside the title, with the island wider for it, while music plays. Off until turned on in
+    /// Settings or with the island's lyrics button: each song's title, artist, album and length are sent to LRCLIB to
+    /// find its lyrics.
     var showsLyrics = UserDefaults.standard.bool(forKey: IslandHost.lyricsKey) {
         didSet {
             guard showsLyrics != oldValue else { return }
@@ -61,6 +62,9 @@ final class IslandHost {
     @ObservationIgnored private var panel: WidgetPanel?
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var frontmostApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    /// Whether what's playing is music, the only thing the island offers lyrics for. It stays as it was while there's
+    /// briefly nothing between songs, so the island doesn't narrow and widen again.
+    @ObservationIgnored private var playsMusic = true
     @ObservationIgnored private var emptyCheck: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
@@ -130,6 +134,11 @@ final class IslandHost {
     }
 
     private func update() {
+        if let snapshot = nowPlaying.snapshot, snapshot.isMusic != playsMusic {
+            playsMusic = snapshot.isMusic
+            panel?.setContent(content())
+            if showsLyrics { placePanel(animated: true) }
+        }
         let shows = isActive && nowPlaying.isAvailable && hasSomethingLoaded && !isPlayingAppInFront
         guard shows != isShown else { return }
         isShown = shows
@@ -158,7 +167,7 @@ final class IslandHost {
     private func show() {
         hide(animated: false)
         guard let screen = NSScreen.screens.first else { return }
-        let panel = WidgetPanel(frame: Self.frame(on: screen, showsLyrics: showsLyrics), content: EmptyView())
+        let panel = WidgetPanel(frame: Self.frame(on: screen, showsLyrics: isShowingLyrics), content: EmptyView())
         panel.level = Self.windowLevel
         // Follows the rounded corners, and sets the island off from a dark window under it.
         panel.hasShadow = NowPlayingIsland.castsShadow(theme)
@@ -189,7 +198,7 @@ final class IslandHost {
     /// Animated, it widens or narrows from its middle, so it stays centred all the way.
     private func placePanel(animated: Bool = false) {
         guard let panel, let screen = NSScreen.screens.first else { return }
-        let frame = Self.frame(on: screen, showsLyrics: showsLyrics)
+        let frame = Self.frame(on: screen, showsLyrics: isShowingLyrics)
         guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             panel.setFrame(frame, display: true)
             return
@@ -201,8 +210,11 @@ final class IslandHost {
         }
     }
 
+    private var isShowingLyrics: Bool { showsLyrics && playsMusic }
+
     private func content() -> some View {
-        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in
+        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics,
+                         offersLyrics: playsMusic) { [weak self] in
             self?.openPlayingApp()
         } onLyrics: { [weak self] in
             self?.showsLyrics.toggle()

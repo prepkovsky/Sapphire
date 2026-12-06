@@ -48,8 +48,18 @@ struct AdapterState {
             // Browsers play through a helper such as com.apple.WebKit.GPU; the parent is the app people know.
             sourceBundleID: string("parentApplicationBundleIdentifier") ?? string("bundleIdentifier"),
             supportedCommands: Set(enabledCommandIDs.compactMap(PlaybackCommand.init(mediaRemoteID:))),
-            canSeek: enabledCommandIDs.contains(Self.seekToPlaybackPositionID)
+            canSeek: enabledCommandIDs.contains(Self.seekToPlaybackPositionID),
+            mediaType: mediaType
         )
+    }
+
+    /// MediaRemote's `kMRMediaRemoteNowPlayingInfoTypeAudio` or `…TypeVideo`, as checked on macOS 27.2.
+    private var mediaType: NowPlayingSnapshot.MediaType? {
+        switch string("mediaType") {
+        case let type? where type.hasSuffix("TypeVideo"): .video
+        case let type? where type.hasSuffix("TypeAudio"): .audio
+        default: nil
+        }
     }
 
     /// What the player reports, without any values, so it's safe to log.

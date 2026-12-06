@@ -90,6 +90,16 @@ struct AdapterStateTests {
         #expect(snapshot?.album == nil)
     }
 
+    @Test func readsTheMediaType() throws {
+        func type(_ value: String) throws -> NowPlayingSnapshot.MediaType? {
+            try state(line(diff: false, #"{"title":"Song","mediaType":"\#(value)"}"#)).snapshot(receivedAt: receivedAt)?.mediaType
+        }
+        #expect(try type("kMRMediaRemoteNowPlayingInfoTypeAudio") == .audio)
+        #expect(try type("kMRMediaRemoteNowPlayingInfoTypeVideo") == .video)
+        #expect(try type("kMRMediaRemoteNowPlayingInfoTypeSomethingNew") == nil)
+        #expect(try state(line(diff: false, spotify)).snapshot(receivedAt: receivedAt)?.mediaType == nil)
+    }
+
     @Test func needsATitle() throws {
         #expect(try state(line(diff: false, #"{"title":"","playing":true}"#)).snapshot(receivedAt: receivedAt) == nil)
     }

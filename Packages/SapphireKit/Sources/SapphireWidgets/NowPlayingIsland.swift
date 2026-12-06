@@ -17,8 +17,12 @@ public struct NowPlayingIsland: View {
     let theme: Theme
     /// Real bass levels rather than decorative bars, once Settings has asked macOS.
     let showsBassChart: Bool
-    /// The line being sung, looked up on LRCLIB, beside the title. The island is wider for it (`size(showsLyrics:)`).
+    /// The line being sung, looked up on LRCLIB, beside the title, while `offersLyrics`. The island is wider for it
+    /// (`size(showsLyrics:)`).
     let showsLyrics: Bool
+    /// Whether what's playing is music (`NowPlayingSnapshot.isMusic`). Otherwise there's no lyrics button, and no
+    /// lyrics even if they're on.
+    let offersLyrics: Bool
     /// Shown in place of looked-up lyrics, which aren't looked up then, for drawing the island without asking LRCLIB.
     let previewLyric: String?
     /// Drawn to be scaled down, as in Settings: no blur behind it, still bars, and nothing to click.
@@ -45,11 +49,12 @@ public struct NowPlayingIsland: View {
     static let lyricsGap: CGFloat = 8
 
     public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
-                previewLyric: String? = nil, isPreview: Bool = false, onOpen: @escaping () -> Void = {},
-                onLyrics: @escaping () -> Void = {}) {
+                offersLyrics: Bool = true, previewLyric: String? = nil, isPreview: Bool = false,
+                onOpen: @escaping () -> Void = {}, onLyrics: @escaping () -> Void = {}) {
         self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
+        self.offersLyrics = offersLyrics
         self.previewLyric = previewLyric
         self.isPreview = isPreview
         self.onOpen = onOpen
@@ -115,7 +120,7 @@ public struct NowPlayingIsland: View {
 
     /// Never rounder than a pill.
     private var cornerRadius: CGFloat {
-        min(theme.cornerRadius, Self.size(showsLyrics: showsLyrics).height / 2)
+        min(theme.cornerRadius, Self.size(showsLyrics: isShowingLyrics).height / 2)
     }
 
     /// As drawn: neutral glass when monochrome, and a tint taken from the wallpaper or the cover.
@@ -138,7 +143,9 @@ public struct NowPlayingIsland: View {
         }
     }
 
-    private var looksUpLyrics: Bool { showsLyrics && previewLyric == nil && !isPreview }
+    private var isShowingLyrics: Bool { showsLyrics && offersLyrics }
+
+    private var looksUpLyrics: Bool { isShowingLyrics && previewLyric == nil && !isPreview }
 
     /// Lyrics are looked up only while an island or widget shows them, since each lookup tells LRCLIB what's playing.
     private func useLyrics(_ uses: Bool) {
@@ -164,9 +171,9 @@ public struct NowPlayingIsland: View {
                     .lineLimit(1)
                     // Beside lyrics, the title takes the room it needs first, up to a limit, and the lyrics follow
                     // straight after it.
-                    .modifier(HuggingWidth(maximum: showsLyrics ? Self.titleWidthBesideLyrics : .infinity))
+                    .modifier(HuggingWidth(maximum: isShowingLyrics ? Self.titleWidthBesideLyrics : .infinity))
                     .layoutPriority(1)
-                    if showsLyrics {
+                    if isShowingLyrics {
                         // A preview shows lyrics the island already found, but never looks any up.
                         IslandLyric(lyrics: state.lyrics, snapshot: snapshot, preview: previewLyric)
                             .padding(.leading, Self.lyricsGap)
@@ -174,18 +181,25 @@ public struct NowPlayingIsland: View {
                     } else {
                         Spacer(minLength: 0)
                     }
-                    BassChart(isPlaying: snapshot.isPlaying, listens: showsBassChart, color: chartColor, isPreview: isPreview)
+                    // Over the lyrics button, in its column.
+                    if offersLyrics { bassChart(snapshot) }
                 }
                 HStack(spacing: 10) {
                     controls(snapshot)
                     IslandProgress(snapshot: snapshot)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    lyricsButton
+                    if offersLyrics { lyricsButton }
                 }
             }
+            // Without the button under it, in the middle of the island's height rather than over an empty space.
+            if !offersLyrics { bassChart(snapshot) }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private func bassChart(_ snapshot: NowPlayingSnapshot) -> some View {
+        BassChart(isPlaying: snapshot.isPlaying, listens: showsBassChart, color: chartColor, isPreview: isPreview)
     }
 
     private var artwork: some View {
