@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import NowPlayingKit
 import OSLog
 import SapphireCore
 import SapphireWidgets
@@ -8,7 +9,7 @@ import SwiftUI
 /// Saves the Now Playing island as a PNG without a screenshot, under a light menu bar with a notch drawn in, as it
 /// sits on the main display. Post the distributed notification `dev.patrikrepkovsky.sapphire.debug.islandSnapshot`
 /// with a JSON string as its object, such as `{"path": "/tmp/island.png", "scale": 2}`. It shows what's playing
-/// now; `"lyric": "A line"` shows lyrics, that line, without looking any up; `"theme": "Glass"` draws it in a built-in
+/// now; `"lyric": "A line"` shows lyrics, that line, without looking any up, if what's playing is music; `"theme": "Glass"` draws it in a built-in
 /// theme instead of its own; `"settings": true` draws the island's Settings tab instead. With `"opensPlayingApp": true` instead of a path, it does what a click on the island does; `"togglesLyrics": true`, what a click on its lyrics button does. Debug builds only.
 final class IslandSnapshot: NSObject {
     private struct Request: Decodable {
@@ -56,7 +57,8 @@ final class IslandSnapshot: NSObject {
             return
         }
         let theme = request.theme.flatMap { name in NamedTheme.builtIn.first { $0.name == name }?.theme } ?? island.theme
-        let frame = IslandHost.frame(on: screen, showsLyrics: request.lyric != nil)
+        let offersLyrics = widgets.nowPlaying.snapshot?.isMusic ?? true
+        let frame = IslandHost.frame(on: screen, showsLyrics: request.lyric != nil && offersLyrics)
         let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
         let notch = screen.safeAreaInsets.top > 0
             ? screen.frame.width - (screen.auxiliaryTopLeftArea?.width ?? 0) - (screen.auxiliaryTopRightArea?.width ?? 0) : 0
@@ -69,7 +71,8 @@ final class IslandSnapshot: NSObject {
                 UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9).fill(.black)
                     .frame(width: notch, height: screen.safeAreaInsets.top)
             }
-            NowPlayingIsland(theme: theme, showsBassChart: false, showsLyrics: request.lyric != nil, previewLyric: request.lyric)
+            NowPlayingIsland(theme: theme, showsBassChart: false, showsLyrics: request.lyric != nil, offersLyrics: offersLyrics,
+                             previewLyric: request.lyric)
                 .frame(width: frame.width, height: frame.height)
                 .shadow(color: .black.opacity(NowPlayingIsland.castsShadow(theme) ? 0.3 : 0), radius: 10, y: 4)
                 .padding(.top, screen.frame.maxY - frame.maxY)
@@ -87,7 +90,7 @@ final class IslandSnapshot: NSObject {
         window.contentView = hostingView
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
         window.orderFrontRegardless()
-        // Long enough for the appearing spring to settle.
+        // Long enough for a colour from the artwork to fade in.
         try? await Task.sleep(for: .seconds(1.5))
         if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(canvas.width * scale), pixelsHigh: Int(canvas.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

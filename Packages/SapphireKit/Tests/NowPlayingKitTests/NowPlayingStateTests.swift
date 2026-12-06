@@ -21,6 +21,15 @@ struct SnapshotSmootherTests {
         #expect(filled?.elapsed == 40)
     }
 
+    @Test func keepsTheMediaTypeForTheSameTrack() {
+        var smoother = SnapshotSmoother()
+        var video = song()
+        video.mediaType = .video
+        _ = smoother.receive(video)
+        #expect(smoother.receive(song(at: 10))?.mediaType == .video)
+        #expect(smoother.receive(song("Next", at: 20))?.mediaType == nil)
+    }
+
     @Test func keepsWhatThePlayerReports() {
         var smoother = SnapshotSmoother()
         _ = smoother.receive(song())

@@ -59,7 +59,7 @@ struct IslandSettingsView: View {
             Section {
                 Toggle("Show lyrics", isOn: $island.showsLyrics)
             } footer: {
-                Text("The line being sung appears beside the song's title, and the island gets much wider to fit both. The speech bubble on the island, under the bass chart, turns them on and off too. To find the lyrics, each song's title, artist, album and length are sent to LRCLIB.")
+                Text("The line being sung appears beside the song's title, and the island gets much wider to fit both. The speech bubble on the island, under the bass chart, turns them on and off too. Only for music: videos, podcasts and audiobooks keep the island narrow, with no speech bubble. To find the lyrics, each song's title, artist, album and length are sent to LRCLIB.")
             }
             Section {
                 Toggle("Bass chart follows the music", isOn: bassChart)
@@ -102,17 +102,21 @@ struct IslandSettingsView: View {
 }
 
 /// The island drawn at its real size over the wallpaper, then scaled to the width it's given. Shows what's playing,
-/// or a sample song.
+/// or a sample song, with lyrics as the island has them for it.
 private struct IslandPreview: View {
+    @Environment(NowPlayingState.self) private var nowPlaying
+
     let theme: Theme
     let showsLyrics: Bool
     var inset: CGFloat = 14
 
     var body: some View {
-        let size = NowPlayingIsland.size(showsLyrics: showsLyrics)
+        let offersLyrics = nowPlaying.snapshot?.isMusic ?? true
+        let size = NowPlayingIsland.size(showsLyrics: showsLyrics && offersLyrics)
         let framed = CGSize(width: size.width + 2 * inset, height: size.height + 2 * inset)
         GeometryReader { proxy in
-            NowPlayingIsland(theme: theme, showsBassChart: false, showsLyrics: showsLyrics, isPreview: true)
+            NowPlayingIsland(theme: theme, showsBassChart: false, showsLyrics: showsLyrics, offersLyrics: offersLyrics,
+                             isPreview: true)
                 .frame(width: size.width, height: size.height)
                 .shadow(color: .black.opacity(NowPlayingIsland.castsShadow(theme) ? 0.3 : 0), radius: 10, y: 4)
                 .padding(inset)

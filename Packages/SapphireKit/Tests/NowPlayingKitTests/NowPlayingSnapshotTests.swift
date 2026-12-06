@@ -45,4 +45,27 @@ struct NowPlayingSnapshotTests {
         #expect(track(elapsed: 0, rate: 1).isPlaying)
         #expect(!track(elapsed: 0, rate: 0).isPlaying)
     }
+
+    @Test func songsAreMusic() {
+        #expect(NowPlayingSnapshot(title: "Song", artist: "Band", album: "Record", sourceBundleID: "com.spotify.client").isMusic)
+        #expect(NowPlayingSnapshot(title: "Song", artist: "Band", album: "Record", sourceBundleID: "com.apple.Music",
+                                   mediaType: .audio).isMusic)
+    }
+
+    @Test func videosAreNotMusic() {
+        // A music video, as the player calls it.
+        #expect(!NowPlayingSnapshot(title: "Song", artist: "Band", album: "Record", mediaType: .video).isMusic)
+        // YouTube in a browser: the channel as artist, and no album.
+        #expect(!NowPlayingSnapshot(title: "Video", artist: "Channel", sourceBundleID: "com.apple.Safari").isMusic)
+        // Netflix: only a title.
+        #expect(!NowPlayingSnapshot(title: "Netflix", sourceBundleID: "com.apple.Safari").isMusic)
+        #expect(!NowPlayingSnapshot(title: "Song", artist: "", album: "").isMusic)
+    }
+
+    @Test func podcastsAudiobooksAndTVAreNotMusic() {
+        for app in ["com.apple.podcasts", "com.apple.iBooksX", "com.apple.TV"] {
+            #expect(!NowPlayingSnapshot(title: "Episode", artist: "Host", album: "Show", sourceBundleID: app,
+                                        mediaType: .audio).isMusic)
+        }
+    }
 }

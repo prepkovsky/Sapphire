@@ -17,6 +17,12 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
     public var supportedCommands: Set<PlaybackCommand>
     /// Whether the player accepts a new position, so the progress bar can be dragged. Netflix doesn't.
     public var canSeek: Bool
+    /// Audio or video, when the player says. Many don't.
+    public var mediaType: MediaType?
+
+    public enum MediaType: Sendable {
+        case audio, video
+    }
 
     public init(
         title: String,
@@ -29,7 +35,8 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         playbackRate: Double = 0,
         sourceBundleID: String? = nil,
         supportedCommands: Set<PlaybackCommand> = [],
-        canSeek: Bool = false
+        canSeek: Bool = false,
+        mediaType: MediaType? = nil
     ) {
         self.title = title
         self.artist = artist
@@ -42,9 +49,23 @@ public struct NowPlayingSnapshot: Equatable, Sendable {
         self.sourceBundleID = sourceBundleID
         self.supportedCommands = supportedCommands
         self.canSeek = canSeek
+        self.mediaType = mediaType
     }
 
     public var isPlaying: Bool { playbackRate > 0 }
+
+    /// Whether this looks like a song, as far as players tell: not something the player calls a video, not from an
+    /// app for podcasts, audiobooks or TV, and with an artist and an album. Players don't say "music" as such, but
+    /// music apps always send an album, where a video in a browser has none (YouTube's channel is its artist) and
+    /// Netflix sends only a title.
+    public var isMusic: Bool {
+        guard mediaType != .video, !(sourceBundleID.map(Self.nonMusicApps.contains) ?? false) else { return false }
+        return !(artist ?? "").isEmpty && !(album ?? "").isEmpty
+    }
+
+    /// Apps that play something other than music, with an artist and album of sorts: Podcasts, Books (audiobooks)
+    /// and TV.
+    static let nonMusicApps: Set<String> = ["com.apple.podcasts", "com.apple.iBooksX", "com.apple.TV"]
 
     /// The playback position at `date`, extrapolated from the last sample so nothing has to poll.
     /// Kept within `0...duration`; open-ended when there's no duration (live streams).
