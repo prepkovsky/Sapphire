@@ -6,17 +6,23 @@ import SwiftUI
 /// Now Playing as an island floating at the top of the screen: the artwork, the song and its artist, the line being
 /// sung if lyrics are on, how far along it is, and a chart of its bass, with buttons to go back, play or pause, and
 /// skip. Clicking anywhere else opens the app that's playing.
+///
+/// It's drawn in a theme of its own, as widgets are in their surface's: background and tint, corners, shadow, font
+/// and monochrome. Text turns dark on a light tint.
 public struct NowPlayingIsland: View {
     @Environment(NowPlayingState.self) private var state
     @Environment(ThemeColors.self) private var colors
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    let theme: Theme
     /// Real bass levels rather than decorative bars, once Settings has asked macOS.
     let showsBassChart: Bool
     /// The line being sung, looked up on LRCLIB, beside the title. The island is wider for it (`size(showsLyrics:)`).
     let showsLyrics: Bool
     /// Shown in place of looked-up lyrics, which aren't looked up then, for drawing the island without asking LRCLIB.
     let previewLyric: String?
+    /// Drawn to be scaled down, as in Settings: no blur behind it, still bars, and nothing to click.
+    let isPreview: Bool
     let onOpen: () -> Void
 
     /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
@@ -25,41 +31,71 @@ public struct NowPlayingIsland: View {
     @State private var isHovered = false
     @State private var isUsingLyrics = false
 
-    public static let cornerRadius: CGFloat = 22
-    /// How wide the title and artist may be beside the lyrics, so the lyrics start in the same place for every song.
-    static let titleWidthBesideLyrics: CGFloat = 150
+    /// Solid black with a shadow, like an iPhone's Dynamic Island: the island's own look until another is picked.
+    public static let standardTheme = Theme(background: WidgetBackground(style: .solid, tint: RGBAColor(red: 0, green: 0, blue: 0)),
+                                            cornerRadius: 22, hasShadow: true)
+    /// What a preview shows while nothing is playing.
+    static let sample = NowPlayingSnapshot(title: "Song Title", artist: "Artist", duration: 200, elapsed: 72, playbackRate: 1,
+                                           supportedCommands: [.play, .pause, .nextTrack, .previousTrack])
+    /// The widest the title and artist get beside the lyrics; the lyrics take the rest.
+    static let titleWidthBesideLyrics: CGFloat = 260
+    /// Between the title and the lyrics, on top of the row's spacing.
+    static let lyricsGap: CGFloat = 8
 
-    public init(showsBassChart: Bool, showsLyrics: Bool = false, previewLyric: String? = nil, onOpen: @escaping () -> Void) {
+    public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
+                previewLyric: String? = nil, isPreview: Bool = false, onOpen: @escaping () -> Void = {}) {
+        self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
         self.previewLyric = previewLyric
+        self.isPreview = isPreview
         self.onOpen = onOpen
     }
 
-    /// Wider with lyrics, so most lines fit on two lines of about 40 characters and the title keeps its room.
+    /// Much wider with lyrics, so the title keeps its room and most lines fit on two lines of 40 characters or more.
     public static func size(showsLyrics: Bool) -> CGSize {
-        CGSize(width: showsLyrics ? 520 : 460, height: 76)
+        CGSize(width: showsLyrics ? 640 : 460, height: 76)
+    }
+
+    /// Whether the island's window should cast a shadow, which the island can't draw itself without the window's
+    /// edge cutting it off.
+    public static func castsShadow(_ theme: Theme) -> Bool {
+        let background = theme.background.drawn(monochrome: theme.isMonochrome)
+        return background.style != .none && (theme.hasShadow || background.isNeutralGlass)
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let background = background
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         // A tap rather than a button around everything, so the playback buttons inside take their own clicks.
         ZStack {
-            shape.fill(.black)
-            if isHovered { shape.fill(.white.opacity(0.07)) }
-            if let snapshot = state.snapshot ?? lastSnapshot {
+            CardBackground(background: background, cornerRadius: cornerRadius, isPreview: isPreview)
+                // A new song's colour fades in rather than flashing.
+                .animation(.easeInOut(duration: 0.8), value: background.tint)
+            if isHovered { shape.fill(.primary.opacity(0.07)) }
+            if let snapshot = state.snapshot ?? lastSnapshot ?? (isPreview ? Self.sample : nil) {
                 content(snapshot)
+                    .grayscale(theme.isMonochrome ? 1 : 0)
+                    .fontDesign(theme.font.design)
+                    // With no background, a shadow keeps the content readable over anything.
+                    .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
             }
         }
+        .clipShape(shape)
+        .overlay { edge(of: shape, on: background) }
         .contentShape(shape)
         .onTapGesture(perform: onOpen)
+        .allowsHitTesting(!isPreview)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: appName.map { "Open \($0)" } ?? "Open") { onOpen() }
-        .environment(\.colorScheme, .dark)
-        .onHover { isHovered = $0 }
-        .scaleEffect(hasAppeared || reduceMotion ? 1 : 0.85, anchor: .top)
-        .opacity(hasAppeared ? 1 : 0)
+        .foregroundStyle(Color.primary)
+        .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
+        .environment(\.isWidgetPreview, isPreview)
+        .modifier(TintSourceUse(source: background.hasColor ? theme.background.tintSource : nil))
+        .onHover { isHovered = $0 && !isPreview }
+        .scaleEffect(hasAppeared || reduceMotion || isPreview ? 1 : 0.85, anchor: .top)
+        .opacity(hasAppeared || isPreview ? 1 : 0)
         .onAppear {
             lastSnapshot = state.snapshot
             withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.25)) { hasAppeared = true }
@@ -73,7 +109,32 @@ public struct NowPlayingIsland: View {
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private var looksUpLyrics: Bool { showsLyrics && previewLyric == nil }
+    /// Never rounder than a pill.
+    private var cornerRadius: CGFloat {
+        min(theme.cornerRadius, Self.size(showsLyrics: showsLyrics).height / 2)
+    }
+
+    /// As drawn: neutral glass when monochrome, and a tint taken from the wallpaper or the cover.
+    private var background: WidgetBackground {
+        let drawn = theme.background.drawn(monochrome: theme.isMonochrome)
+        switch drawn.tintSource {
+        case .custom: return drawn
+        case .wallpaper: return drawn.withTintColor(wallpaper: colors.wallpaper, artwork: nil)
+        case .artwork: return drawn.withTintColor(wallpaper: colors.wallpaper, artwork: colors.color(ofArtwork: state.artwork))
+        }
+    }
+
+    /// The same rim widgets have: soft and brightest at the top on neutral glass, faint on a blur or a colour.
+    @ViewBuilder
+    private func edge(of shape: RoundedRectangle, on background: WidgetBackground) -> some View {
+        if background.isNeutralGlass {
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+        } else if background.style == .frosted || background.style == .solid {
+            shape.strokeBorder(.white.opacity(0.08))
+        }
+    }
+
+    private var looksUpLyrics: Bool { showsLyrics && previewLyric == nil && !isPreview }
 
     /// Lyrics are looked up only while an island or widget shows them, since each lookup tells LRCLIB what's playing.
     private func useLyrics(_ uses: Bool) {
@@ -90,22 +151,26 @@ public struct NowPlayingIsland: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(snapshot.title)
                             .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(.white)
                         if let artist = snapshot.artist, !artist.isEmpty {
                             Text(artist)
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .lineLimit(1)
-                    .frame(width: showsLyrics ? Self.titleWidthBesideLyrics : nil, alignment: .leading)
+                    // Beside lyrics, the title takes the room it needs first, up to a limit, and the lyrics follow
+                    // straight after it.
+                    .modifier(HuggingWidth(maximum: showsLyrics ? Self.titleWidthBesideLyrics : .infinity))
+                    .layoutPriority(1)
                     if showsLyrics {
+                        // A preview shows lyrics the island already found, but never looks any up.
                         IslandLyric(lyrics: state.lyrics, snapshot: snapshot, preview: previewLyric)
+                            .padding(.leading, Self.lyricsGap)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         Spacer(minLength: 0)
                     }
-                    BassChart(isPlaying: snapshot.isPlaying, listens: showsBassChart, color: chartColor)
+                    BassChart(isPlaying: snapshot.isPlaying, listens: showsBassChart, color: chartColor, isPreview: isPreview)
                 }
                 HStack(spacing: 10) {
                     controls(snapshot)
@@ -125,8 +190,8 @@ public struct NowPlayingIsland: View {
                 AppIconArtwork(icon: icon, fillsWidget: false)
             } else {
                 ZStack {
-                    Color.white.opacity(0.12)
-                    Image(systemName: "music.note").font(.system(size: 22)).foregroundStyle(.white.opacity(0.6))
+                    Color.primary.opacity(0.12)
+                    Image(systemName: "music.note").font(.system(size: 22)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -155,7 +220,6 @@ public struct NowPlayingIsland: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: size))
-                .foregroundStyle(.white)
                 .frame(width: 22, height: 18)
                 .contentShape(Rectangle())
         }
@@ -164,13 +228,17 @@ public struct NowPlayingIsland: View {
         .accessibilityLabel(label)
     }
 
-    /// The cover's colour made bright enough to glow on black, as on an iPhone. White for grey covers and without one.
-    private var chartColor: Color {
-        guard let tint = colors.color(ofArtwork: state.artwork) else { return .white }
+    /// The cover's colour: bright enough to glow on a dark island, as on an iPhone, or deep enough to show on a light
+    /// one. The text's colour for grey covers, without one, and when monochrome.
+    private var chartColor: NSColor {
+        let isLight = background.prefersDarkContent
+        let text: NSColor = isLight ? .black : .white
+        guard !theme.isMonochrome, let tint = colors.color(ofArtwork: state.artwork) else { return text }
         let hsb = tint.hsb
-        guard hsb.saturation > 0.08 else { return .white }
-        let bright = RGBAColor(hue: hsb.hue, saturation: min(hsb.saturation, 0.7), brightness: 1)
-        return Color(red: bright.red, green: bright.green, blue: bright.blue)
+        guard hsb.saturation > 0.08 else { return text }
+        return NSColor(isLight
+            ? RGBAColor(hue: hsb.hue, saturation: max(hsb.saturation, 0.5), brightness: 0.5)
+            : RGBAColor(hue: hsb.hue, saturation: min(hsb.saturation, 0.7), brightness: 1))
     }
 
     private var appName: String? {
@@ -183,6 +251,29 @@ public struct NowPlayingIsland: View {
     private var accessibilityLabel: String {
         guard let snapshot = state.snapshot ?? lastSnapshot else { return "Now Playing" }
         return [snapshot.title, snapshot.artist].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// As wide as the content needs, but no wider than `maximum`, where `frame(maxWidth:)` would grow to whatever it's
+/// offered up to `maximum`. Text past it is cut off as its line limit says.
+private struct HuggingWidth: ViewModifier {
+    let maximum: CGFloat
+
+    func body(content: Content) -> some View {
+        HuggingWidthLayout(maximum: maximum) { content }
+    }
+}
+
+private struct HuggingWidthLayout: Layout {
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? .infinity, maximum)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 
@@ -218,13 +309,16 @@ struct IslandLyric: View {
                 }
                 .animation(.easeInOut(duration: 0.25), value: index)
             }
+        } else {
+            // Empty, but still taking the room, so the bass chart stays at the end while lyrics load or there are none.
+            line("")
         }
     }
 
     private func line(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(.secondary)
             .lineLimit(2)
             .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
@@ -243,8 +337,8 @@ struct IslandProgress: View {
                     Text(Self.time(elapsed))
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.2))
-                            Capsule().fill(.white).frame(width: proxy.size.width * min(max(elapsed / duration, 0), 1))
+                            Capsule().fill(.primary.opacity(0.2))
+                            Capsule().fill(.primary).frame(width: proxy.size.width * min(max(elapsed / duration, 0), 1))
                         }
                         .frame(height: 4)
                         .frame(maxHeight: .infinity)
@@ -252,14 +346,14 @@ struct IslandProgress: View {
                     Text(Self.time(duration))
                 }
                 .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.secondary)
                 .frame(height: 13)
             }
         } else {
             // A live stream has no length to show progress through.
             Text(snapshot.isPlaying ? "Live" : "Paused")
                 .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.secondary)
                 .frame(height: 13)
         }
     }
@@ -269,14 +363,18 @@ struct IslandProgress: View {
     }
 }
 
-/// Bars for the bands of bass, which follow the sound while `listens` and music plays. Otherwise, or while macOS
-/// lets Sapphire hear only silence, they bounce on their own like the Now Playing widget's, and rest when paused.
+/// Bars for the bands of bass (`WaveformBars`), which follow the sound while `listens` and music plays. Otherwise, or
+/// while macOS lets Sapphire hear only silence, they bounce on their own like the Now Playing widget's, and turn to
+/// dots when paused.
 ///
 /// Core Animation moves them, so following the sound doesn't redraw the island 30 times a second.
 struct BassChart: View {
     let isPlaying: Bool
     let listens: Bool
-    let color: Color
+    /// A colour of its own rather than `.primary`, which Core Animation can't resolve for the island's background.
+    let color: NSColor
+    /// Still bars drawn by SwiftUI, which scale with a preview, as an AppKit view doesn't.
+    var isPreview = false
 
     @Environment(BassMeter.self) private var meter
     @State private var isUsing = false
@@ -288,12 +386,18 @@ struct BassChart: View {
     private var wantsMeter: Bool { listens && isPlaying && meter.hasAsked && BassMeter.isSupported }
 
     var body: some View {
-        BassBars(mode: wantsMeter && meter.hearsSound != false ? .meter(meter) : (isPlaying ? .bouncing : .resting),
-                 color: NSColor(color))
+        Group {
+            if isPreview {
+                StillWaveform(count: BassAnalyzer.bandCount, isPlaying: isPlaying, color: color)
+            } else {
+                WaveformBars(mode: wantsMeter && meter.hearsSound != false ? .meter(meter) : (isPlaying ? .bouncing : .resting),
+                             color: color, count: BassAnalyzer.bandCount)
+            }
+        }
             .frame(width: Self.size.width, height: Self.size.height)
-            .onAppear { use(wantsMeter) }
+            .onAppear { use(wantsMeter && !isPreview) }
             .onDisappear { use(false) }
-            .onChange(of: wantsMeter) { _, wants in use(wants) }
+            .onChange(of: wantsMeter) { _, wants in use(wants && !isPreview) }
             .accessibilityHidden(true)
     }
 
@@ -301,130 +405,5 @@ struct BassChart: View {
         guard uses != isUsing else { return }
         isUsing = uses
         if uses { meter.beginUse() } else { meter.endUse() }
-    }
-}
-
-private struct BassBars: NSViewRepresentable {
-    enum Mode: Equatable {
-        case meter(BassMeter)
-        case bouncing
-        case resting
-
-        static func == (lhs: Mode, rhs: Mode) -> Bool {
-            switch (lhs, rhs) {
-            case (.meter(let a), .meter(let b)): a === b
-            case (.bouncing, .bouncing), (.resting, .resting): true
-            default: false
-            }
-        }
-    }
-
-    let mode: Mode
-    let color: NSColor
-
-    func makeNSView(context: Context) -> BassBarsView {
-        BassBarsView()
-    }
-
-    func updateNSView(_ view: BassBarsView, context: Context) {
-        view.update(mode: mode, color: color)
-    }
-
-    static func dismantleNSView(_ view: BassBarsView, coordinator: ()) {
-        view.update(mode: .resting, color: .clear)
-    }
-}
-
-private final class BassBarsView: NSView {
-    private var bars: [CALayer] = []
-    private var mode: BassBars.Mode?
-    private var listening: Task<Void, Never>?
-
-    static let count = BassAnalyzer.bandCount
-    static let gap: CGFloat = 2
-    /// The lowest a bar goes, so silence shows as a row of dots rather than nothing.
-    static let minimum: CGFloat = 0.12
-    static let resting: [CGFloat] = [0.3, 0.45, 0.35, 0.25, 0.2, 0.15]
-    private static let durations: [CFTimeInterval] = [0.42, 0.55, 0.38, 0.6, 0.47, 0.52]
-    private static let offsets: [CFTimeInterval] = [0, 0.2, 0.35, 0.1, 0.28, 0.05]
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        for _ in 0..<Self.count {
-            let bar = CALayer()
-            // Bars grow up from the bottom, which is y = 0 in a layer-backed view's layer.
-            bar.anchorPoint = CGPoint(x: 0.5, y: 0)
-            layer?.addSublayer(bar)
-            bars.append(bar)
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    private var barWidth: CGFloat {
-        (bounds.width - Self.gap * CGFloat(Self.count - 1)) / CGFloat(Self.count)
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for (index, bar) in bars.enumerated() {
-            bar.bounds = CGRect(x: 0, y: 0, width: barWidth, height: bounds.height)
-            bar.cornerRadius = barWidth / 2
-            bar.position = CGPoint(x: CGFloat(index) * (barWidth + Self.gap) + barWidth / 2, y: 0)
-        }
-        CATransaction.commit()
-    }
-
-    func update(mode: BassBars.Mode, color: NSColor) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for bar in bars { bar.backgroundColor = color.cgColor }
-        CATransaction.commit()
-        guard mode != self.mode else { return }
-        self.mode = mode
-        listening?.cancel()
-        listening = nil
-        for (index, bar) in bars.enumerated() {
-            bar.removeAnimation(forKey: "bounce")
-            bar.transform = CATransform3DMakeScale(1, Self.resting[index], 1)
-        }
-        switch mode {
-        case .meter(let meter):
-            let levels = meter.levels()
-            listening = Task { [weak self] in
-                for await levels in levels {
-                    self?.show(levels)
-                }
-            }
-        case .bouncing:
-            for (index, bar) in bars.enumerated() {
-                let bounce = CABasicAnimation(keyPath: "transform.scale.y")
-                bounce.fromValue = Self.resting[index] * 0.6
-                bounce.toValue = 0.9
-                bounce.duration = Self.durations[index]
-                bounce.timeOffset = Self.offsets[index]
-                bounce.autoreverses = true
-                bounce.repeatCount = .infinity
-                bounce.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                bar.add(bounce, forKey: "bounce")
-            }
-        case .resting:
-            break
-        }
-    }
-
-    /// Eased over one frame of levels, so the bars glide rather than jump.
-    private func show(_ levels: [Float]) {
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(1.0 / 30)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
-        for (bar, level) in zip(bars, levels) {
-            bar.transform = CATransform3DMakeScale(1, max(CGFloat(level), Self.minimum), 1)
-        }
-        CATransaction.commit()
     }
 }

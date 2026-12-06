@@ -23,7 +23,7 @@ struct SapphireApp: App {
         #if DEBUG
         _lockScreenTest = State(initialValue: LockScreenTest(lockState: services.lockState))
         _editorSnapshot = State(initialValue: EditorSnapshot(editor: services.editor, layouts: services.layouts))
-        _islandSnapshot = State(initialValue: IslandSnapshot(widgets: services.widgets, island: services.island))
+        _islandSnapshot = State(initialValue: IslandSnapshot(widgets: services.widgets, island: services.island, themes: services.themes))
         #endif
     }
 
@@ -47,6 +47,7 @@ struct SapphireApp: App {
                 .environment(services.lockScreen)
                 .environment(services.desktop)
                 .environment(services.island)
+                .environment(services.themes)
                 .environment(services.editor)
                 .environment(services.launchAtLogin)
                 .widgetServices(services.widgets)

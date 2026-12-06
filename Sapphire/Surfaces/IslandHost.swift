@@ -1,6 +1,7 @@
 import AppKit
 import NowPlayingKit
 import OSLog
+import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
@@ -41,6 +42,16 @@ final class IslandHost {
         }
     }
 
+    /// How the island looks, as a theme of its own: solid black, like an iPhone's, until another is picked.
+    var theme = IslandHost.savedTheme() {
+        didSet {
+            guard theme != oldValue else { return }
+            if let data = try? JSONEncoder().encode(theme) { UserDefaults.standard.set(data, forKey: Self.themeKey) }
+            panel?.setContent(content())
+            panel?.hasShadow = NowPlayingIsland.castsShadow(theme)
+        }
+    }
+
     /// Whether the island is on screen now.
     private(set) var isShown = false
 
@@ -56,6 +67,13 @@ final class IslandHost {
     private static let enabledKey = "Island.enabled"
     private static let bassChartKey = "Island.bassChart"
     private static let lyricsKey = "Island.lyrics"
+    private static let themeKey = "Island.theme"
+
+    /// A theme saved by a newer Sapphire loads with what this one knows (see `Theme.init(from:)`).
+    private static func savedTheme() -> Theme {
+        UserDefaults.standard.data(forKey: themeKey).flatMap { try? JSONDecoder().decode(Theme.self, from: $0) }
+            ?? NowPlayingIsland.standardTheme
+    }
     /// Over every window, but under the menus that open from the menu bar, which may reach down over it.
     private static let windowLevel = NSWindow.Level.statusBar
     /// Space between the menu bar and the island.
@@ -143,7 +161,7 @@ final class IslandHost {
         let panel = WidgetPanel(frame: Self.frame(on: screen, showsLyrics: showsLyrics), content: EmptyView())
         panel.level = Self.windowLevel
         // Follows the rounded corners, and sets the island off from a dark window under it.
-        panel.hasShadow = true
+        panel.hasShadow = NowPlayingIsland.castsShadow(theme)
         // On every Space and over full-screen apps, left in place by Mission Control.
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         self.panel = panel
@@ -174,7 +192,7 @@ final class IslandHost {
     }
 
     private func content() -> some View {
-        NowPlayingIsland(showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in self?.openPlayingApp() }
+        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics) { [weak self] in self?.openPlayingApp() }
             .widgetServices(widgets)
     }
 
