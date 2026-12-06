@@ -10,6 +10,7 @@ struct WidgetInspector: View {
     @Environment(ThemeLibrary.self) private var library
     @Environment(\.editorStyle) private var style
     @Bindable var editor: EditorModel
+    @State private var confirmsRemoveAll = false
 
     var body: some View {
         let selected = editor.selection.flatMap { layouts.widget($0, on: editor.target) }
@@ -87,6 +88,11 @@ struct WidgetInspector: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section {
+                // Ends the surface's settings as Remove Widget ends a widget's.
+                Button("Remove All Widgets…", role: .destructive) { confirmsRemoveAll = true }
+                    .disabled(layouts.document.layout(for: editor.target).widgets.isEmpty)
+            }
             if layouts.isReadOnly {
                 Section {
                     Text("Your layout was saved by a newer version of Sapphire, so changes here won't be saved.")
@@ -95,6 +101,35 @@ struct WidgetInspector: View {
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog(removeAllTitle, isPresented: $confirmsRemoveAll) {
+            Button("Remove All Widgets", role: .destructive) {
+                editor.selection = nil
+                layouts.removeAllWidgets(on: editor.target)
+            }
+        } message: {
+            Text(removeAllMessage)
+        }
+    }
+
+    /// The display being shown, if it has widgets of its own on the surface.
+    private var displayWithOwnWidgets: DisplayInfo? {
+        guard let id = editor.target.display, layouts.document.hasOwnLayout(id, on: editor.surface) else { return nil }
+        return layouts.displays.first { $0.id == id }
+    }
+
+    private var removeAllTitle: String {
+        let surface = editor.surface.displayName.lowercased()
+        if let display = displayWithOwnWidgets { return "Remove \(display.name)'s widgets from the \(surface)?" }
+        return "Remove all widgets from the \(surface)?"
+    }
+
+    /// Says who else loses them: no one, for a display with its own, or every display showing the shared ones.
+    private var removeAllMessage: String {
+        if displayWithOwnWidgets != nil { return "Only this display's own widgets go; other displays keep theirs. Undo brings them back." }
+        let sharing = layouts.displays.filter { !layouts.document.hasOwnLayout($0.id, on: editor.surface) }
+        return sharing.count > 1
+            ? "Every display showing the shared widgets loses them. Undo brings them back."
+            : "Undo brings them back."
     }
 
     private func header(for widget: WidgetInstance) -> some View {

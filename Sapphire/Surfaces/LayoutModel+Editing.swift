@@ -109,6 +109,15 @@ extension LayoutModel {
         }
     }
 
+    /// Empties what `target` shows: the display's own widgets if it has them, otherwise the shared ones, on every
+    /// display that shows them. The theme stays.
+    func removeAllWidgets(on target: LayoutTarget) {
+        update(target, as: LayoutEdit("Remove All Widgets")) { layout in
+            layout = SurfaceLayout(theme: layout.theme)
+            return true
+        }
+    }
+
     /// `nil` goes back to the widget's default.
     func setPrivacy(_ privacy: PrivacyLevel?, for id: WidgetInstance.ID, on target: LayoutTarget) {
         update(target, as: LayoutEdit("Lock Screen Privacy", widget: id)) { layout in
