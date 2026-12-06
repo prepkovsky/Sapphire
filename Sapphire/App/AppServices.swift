@@ -13,6 +13,7 @@ final class AppServices {
     let widgets: WidgetServices
     let lockScreen: LockScreenHost
     let desktop: DesktopHost
+    let island: IslandHost
     let editor: LayoutEditorWindow
     let themes = ThemeLibrary()
     let sharing: Sharing
@@ -36,7 +37,9 @@ final class AppServices {
         costLog = CostLog(lockState: lockState) { [weak adapter] in adapter?.processIdentifiers ?? [] }
         lockScreen = LockScreenHost(lockState: lockState, layouts: layouts, widgets: widgets)
         desktop = DesktopHost(lockState: lockState, layouts: layouts, widgets: widgets)
+        island = IslandHost(lockState: lockState, nowPlaying: nowPlaying, widgets: widgets)
         costLog.shownWidgets = { [weak lockScreen, weak desktop] in (lockScreen?.shownCount ?? 0, desktop?.shownCount ?? 0) }
+        costLog.islandShown = { [weak island] in island?.isShown ?? false }
         sharing = Sharing(layouts: layouts, themes: themes, lockState: lockState)
         let editor = LayoutEditorWindow(layouts: layouts, widgets: widgets, lockScreen: lockScreen, desktop: desktop, themes: themes,
                                         sharing: sharing)

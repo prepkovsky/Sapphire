@@ -12,6 +12,7 @@ let nowPlayingKit = "Packages/SapphireKit/Sources/NowPlayingKit/"
 let widgets = "Packages/SapphireKit/Sources/SapphireWidgets/"
 let surfaces = "Sapphire/Surfaces/"
 let editor = "Sapphire/Editor/"
+let settings = "Sapphire/Settings/"
 
 /// Packages Sapphire may depend on, matched against the package's URL or name. AGENTS.md: ask before adding one.
 let allowedPackages: [String] = []
@@ -47,15 +48,15 @@ let rules: [Rule] = [
          pattern: #":\s*(NSWindow|NSPanel)\b|\b(NSWindow|NSPanel)\("#,
          checkedIn: [surfaces],
          allowedIn: [surfaces + "WidgetPanel.swift"]),
-    Rule(message: "Permission prompts go in a service's requestAccess(), which only the editor calls, never a widget that may be on the lock screen.",
+    Rule(message: "Permission prompts go in a service's requestAccess(), which only the editor and Settings call, never a widget that may be on the lock screen.",
          pattern: #"\brequest(FullAccessTo\w+|WriteOnlyAccessTo\w+|Access\((to|for):|Authorization|WhenInUseAuthorization|AlwaysAuthorization)\b"#,
          isFine: { lines, index in
              let function = lines[...index].last { $0.contains("func ") }
              return function?.contains("func requestAccess") ?? false
          }),
-    Rule(message: "Only the editor asks for permissions: a widget may be on the lock screen, where no prompt may appear.",
+    Rule(message: "Only the editor and Settings ask for permissions: a widget may be on the lock screen, where no prompt may appear.",
          pattern: #"\.requestAccess\(\)"#,
-         allowedIn: [editor]),
+         allowedIn: [editor, settings]),
     Rule(message: "Explain why it's safe in a comment, on the line or just above it (AGENTS.md), or use a type the compiler can check.",
          pattern: #"@unchecked\s+Sendable|nonisolated\(unsafe\)"#,
          isFine: { lines, index in

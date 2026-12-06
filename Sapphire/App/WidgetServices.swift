@@ -16,6 +16,7 @@ struct WidgetServices {
     let habits = HabitStore()
     let shortcuts = ShortcutsRunner()
     let themeColors = ThemeColors()
+    let bass = BassMeter()
 }
 
 extension View {
@@ -34,5 +35,6 @@ extension View {
             .environment(services.habits)
             .environment(services.shortcuts)
             .environment(services.themeColors)
+            .environment(services.bass)
     }
 }
