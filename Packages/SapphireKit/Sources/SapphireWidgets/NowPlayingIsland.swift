@@ -8,11 +8,8 @@ import SwiftUI
 /// skip. Clicking anywhere else opens the app that's playing; dragging from there moves the island.
 ///
 /// It's drawn in a theme of its own, as widgets are in their surface's: background and tint, corners, shadow, font
-/// and monochrome. Text turns dark on a light tint.
+/// and monochrome (`IslandCard`). Text turns dark on a light tint.
 public struct NowPlayingIsland: View {
-    @Environment(NowPlayingState.self) private var state
-    @Environment(ThemeColors.self) private var colors
-
     let theme: Theme
     /// Real bass levels rather than decorative bars, once Settings has asked macOS.
     let showsBassChart: Bool
@@ -35,21 +32,8 @@ public struct NowPlayingIsland: View {
     /// Moves the island's window, which follows the pointer.
     let onDrag: (IslandDrag) -> Void
     let onPutBack: () -> Void
-
-    /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
-    @State private var lastSnapshot: NowPlayingSnapshot?
-    @State private var isHovered = false
-    @State private var isUsingLyrics = false
-    @State private var press: Press?
-
-    /// Where the pointer was pressed, on screen, and whether it has gone far enough since to drag the island rather
-    /// than click it.
-    private struct Press: Equatable {
-        var start: CGPoint
-        /// Where the gesture began in the view, to tell a new press from one that was cancelled without ending.
-        var startInView: CGPoint
-        var isDragging = false
-    }
+    /// Shows the pinned note instead, from the blue button in the corner; `nil` while there's none.
+    let onSwitch: (() -> Void)?
 
     /// Solid black with a shadow, like an iPhone's Dynamic Island: the island's own look until another is picked.
     public static let standardTheme = Theme(background: WidgetBackground(style: .solid, tint: RGBAColor(red: 0, green: 0, blue: 0)),
@@ -61,14 +45,12 @@ public struct NowPlayingIsland: View {
     static let titleWidthBesideLyrics: CGFloat = 260
     /// Between the title and the lyrics, on top of the row's spacing.
     static let lyricsGap: CGFloat = 8
-    /// How far the pointer goes before a press drags the island rather than clicking it, as far as in the editor.
-    static let dragDistance: CGFloat = 3
-    static let putBackSize: CGFloat = 18
 
     public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
                 offersLyrics: Bool = true, previewLyric: String? = nil, isPreview: Bool = false, isMoved: Bool = false,
                 onOpen: @escaping () -> Void = {}, onLyrics: @escaping () -> Void = {},
-                onDrag: @escaping (IslandDrag) -> Void = { _ in }, onPutBack: @escaping () -> Void = {}) {
+                onDrag: @escaping (IslandDrag) -> Void = { _ in }, onPutBack: @escaping () -> Void = {},
+                onSwitch: (() -> Void)? = nil) {
         self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
@@ -80,6 +62,7 @@ public struct NowPlayingIsland: View {
         self.onLyrics = onLyrics
         self.onDrag = onDrag
         self.onPutBack = onPutBack
+        self.onSwitch = onSwitch
     }
 
     /// Much wider with lyrics, so the title keeps its room and most lines fit on two lines of 40 characters or more.
@@ -95,46 +78,46 @@ public struct NowPlayingIsland: View {
     }
 
     public var body: some View {
-        let background = background
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // A gesture rather than a button around everything, so the playback buttons inside take their own clicks.
+        IslandCard(theme: theme, isPreview: isPreview, isMoved: isMoved, onOpen: onOpen, onDrag: onDrag,
+                   onPutBack: onPutBack, switchLabel: Self.switchLabel, onSwitch: onSwitch) { background in
+            content(on: background)
+        }
+    }
+
+    /// What the blue button in the corner says it does.
+    public static let switchLabel = "Show Pinned Note"
+
+    /// What the island shows inside its card, for a card shared with the other island (`IslandCard`).
+    public func content(on background: WidgetBackground) -> some View {
+        NowPlayingIslandContent(island: self, background: background)
+    }
+
+    var isShowingLyrics: Bool { showsLyrics && offersLyrics }
+}
+
+/// The artwork, the song, the controls and the bass chart, on the island's card.
+struct NowPlayingIslandContent: View {
+    @Environment(NowPlayingState.self) private var state
+    @Environment(ThemeColors.self) private var colors
+
+    let island: NowPlayingIsland
+    /// The card's, as drawn, for the bass chart's colour.
+    let background: WidgetBackground
+
+    /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
+    @State private var lastSnapshot: NowPlayingSnapshot?
+    @State private var isUsingLyrics = false
+
+    var body: some View {
         ZStack {
-            CardBackground(background: background, cornerRadius: cornerRadius, isPreview: isPreview)
-                // A new song's colour fades in rather than flashing.
-                .animation(.easeInOut(duration: 0.8), value: background.tint)
-            if isHovered { shape.fill(.primary.opacity(0.07)) }
-            if let snapshot = state.snapshot ?? lastSnapshot ?? (isPreview ? Self.sample : nil) {
+            if let snapshot = state.snapshot ?? lastSnapshot ?? (island.isPreview ? NowPlayingIsland.sample : nil) {
                 content(snapshot)
-                    .grayscale(theme.isMonochrome ? 1 : 0)
-                    .fontDesign(theme.font.design)
-                    // With no background, a shadow keeps the content readable over anything.
-                    .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)
             }
         }
-        .clipShape(shape)
-        .overlay { edge(of: shape, on: background) }
-        .overlay(alignment: .topLeading) {
-            ZStack {
-                if isMoved, isHovered, !isPreview {
-                    putBackButton.transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.15), value: isMoved && isHovered)
-        }
-        .contentShape(shape)
-        .gesture(pressGesture)
-        .allowsHitTesting(!isPreview)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: appName.map { "Open \($0)" } ?? "Open") { onOpen() }
-        .accessibilityActions {
-            if isMoved { Button("Put Back", action: onPutBack) }
-        }
-        .foregroundStyle(Color.primary)
-        .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
-        .environment(\.isWidgetPreview, isPreview)
-        .modifier(TintSourceUse(source: background.hasColor ? theme.background.tintSource : nil))
-        .onHover { isHovered = $0 && !isPreview }
+        .accessibilityAction(named: appName.map { "Open \($0)" } ?? "Open") { island.onOpen() }
+        .accessibilityLabel(accessibilityLabel)
         // Its window fades it in and out (`IslandHost`), shadow and all.
         .onAppear { lastSnapshot = state.snapshot }
         .onChange(of: state.snapshot) { _, snapshot in
@@ -143,60 +126,11 @@ public struct NowPlayingIsland: View {
         .onAppear { useLyrics(looksUpLyrics) }
         .onDisappear { useLyrics(false) }
         .onChange(of: looksUpLyrics) { _, looksUp in useLyrics(looksUp) }
-        .accessibilityLabel(accessibilityLabel)
     }
 
-    /// A click opens the playing app, and a drag moves the island. The pointer is followed on screen, since the view
-    /// moves with its window: in the view's own coordinates, it hardly moves at all. Mouse drags and the trackpad's
-    /// three-finger drag come as the same events.
-    private var pressGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let mouse = NSEvent.mouseLocation
-                guard let press, press.startInView == value.startLocation else {
-                    press = Press(start: mouse, startInView: value.startLocation)
-                    return
-                }
-                let moved = CGSize(width: mouse.x - press.start.x, height: mouse.y - press.start.y)
-                guard press.isDragging || hypot(moved.width, moved.height) >= Self.dragDistance else { return }
-                if !press.isDragging { self.press?.isDragging = true }
-                onDrag(.moved(moved))
-            }
-            .onEnded { _ in
-                let wasDragging = press?.isDragging == true
-                press = nil
-                if wasDragging { onDrag(.ended) } else { onOpen() }
-            }
-    }
+    private var isShowingLyrics: Bool { island.isShowingLyrics }
 
-    /// Never rounder than a pill.
-    private var cornerRadius: CGFloat {
-        min(theme.cornerRadius, Self.size(showsLyrics: isShowingLyrics).height / 2)
-    }
-
-    /// As drawn: neutral glass when monochrome, and a tint taken from the wallpaper or the cover.
-    private var background: WidgetBackground {
-        let drawn = theme.background.drawn(monochrome: theme.isMonochrome)
-        switch drawn.tintSource {
-        case .custom: return drawn
-        case .wallpaper: return drawn.withTintColor(wallpaper: colors.wallpaper, artwork: nil)
-        case .artwork: return drawn.withTintColor(wallpaper: colors.wallpaper, artwork: colors.color(ofArtwork: state.artwork))
-        }
-    }
-
-    /// The same rim widgets have: soft and brightest at the top on neutral glass, faint on a blur or a colour.
-    @ViewBuilder
-    private func edge(of shape: RoundedRectangle, on background: WidgetBackground) -> some View {
-        if background.isNeutralGlass {
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-        } else if background.style == .frosted || background.style == .solid {
-            shape.strokeBorder(.white.opacity(0.08))
-        }
-    }
-
-    private var isShowingLyrics: Bool { showsLyrics && offersLyrics }
-
-    private var looksUpLyrics: Bool { isShowingLyrics && previewLyric == nil && !isPreview }
+    private var looksUpLyrics: Bool { isShowingLyrics && island.previewLyric == nil && !island.isPreview }
 
     /// Lyrics are looked up only while an island or widget shows them, since each lookup tells LRCLIB what's playing.
     private func useLyrics(_ uses: Bool) {
@@ -222,35 +156,35 @@ public struct NowPlayingIsland: View {
                     .lineLimit(1)
                     // Beside lyrics, the title takes the room it needs first, up to a limit, and the lyrics follow
                     // straight after it.
-                    .modifier(HuggingWidth(maximum: isShowingLyrics ? Self.titleWidthBesideLyrics : .infinity))
+                    .modifier(HuggingWidth(maximum: isShowingLyrics ? NowPlayingIsland.titleWidthBesideLyrics : .infinity))
                     .layoutPriority(1)
                     if isShowingLyrics {
                         // A preview shows lyrics the island already found, but never looks any up.
-                        IslandLyric(lyrics: state.lyrics, snapshot: snapshot, preview: previewLyric)
-                            .padding(.leading, Self.lyricsGap)
+                        IslandLyric(lyrics: state.lyrics, snapshot: snapshot, preview: island.previewLyric)
+                            .padding(.leading, NowPlayingIsland.lyricsGap)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         Spacer(minLength: 0)
                     }
                     // Over the lyrics button, in its column.
-                    if offersLyrics { bassChart(snapshot) }
+                    if island.offersLyrics { bassChart(snapshot) }
                 }
                 HStack(spacing: 10) {
                     controls(snapshot)
                     IslandProgress(snapshot: snapshot)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if offersLyrics { lyricsButton }
+                    if island.offersLyrics { lyricsButton }
                 }
             }
             // Without the button under it, in the middle of the island's height rather than over an empty space.
-            if !offersLyrics { bassChart(snapshot) }
+            if !island.offersLyrics { bassChart(snapshot) }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 
     private func bassChart(_ snapshot: NowPlayingSnapshot) -> some View {
-        BassChart(isPlaying: snapshot.isPlaying, listens: showsBassChart, color: chartColor, isPreview: isPreview)
+        BassChart(isPlaying: snapshot.isPlaying, listens: island.showsBassChart, color: chartColor, isPreview: island.isPreview)
     }
 
     private var artwork: some View {
@@ -284,40 +218,19 @@ public struct NowPlayingIsland: View {
         .padding(.leading, -5)
     }
 
-    /// Over the corner of the artwork, as near the island's corner as its rounding lets it go, like the button that
-    /// closes a notification.
-    private var putBackButton: some View {
-        let radius = Self.putBackSize / 2
-        let inset = max(radius + 3, cornerRadius - (cornerRadius - radius) / 2.squareRoot() + 1.5)
-        return Button(action: onPutBack) {
-            Image(systemName: "arrow.uturn.backward")
-                .font(.system(size: 8.5, weight: .bold))
-                .foregroundStyle(.primary)
-                .frame(width: Self.putBackSize, height: Self.putBackSize)
-                .background(Color(nsColor: .windowBackgroundColor), in: Circle())
-                .overlay { Circle().strokeBorder(.primary.opacity(0.18)) }
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(IslandControlStyle())
-        .help("Put Back Under the Menu Bar")
-        .accessibilityLabel("Put Back")
-        .offset(x: inset - radius, y: inset - radius)
-    }
-
     /// Apple Music's lyrics symbol, filled while they show. Small and in the times' colour, so it doesn't stand out,
     /// and as wide as the bass chart, so it sits under it.
     private var lyricsButton: some View {
-        Button(action: onLyrics) {
-            Image(systemName: showsLyrics ? "quote.bubble.fill" : "quote.bubble")
+        Button(action: island.onLyrics) {
+            Image(systemName: island.showsLyrics ? "quote.bubble.fill" : "quote.bubble")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(showsLyrics ? .primary : .secondary)
+                .foregroundStyle(island.showsLyrics ? .primary : .secondary)
                 .frame(width: BassChart.size.width, height: 18)
                 .contentShape(Rectangle())
         }
         .buttonStyle(IslandControlStyle())
-        .help(showsLyrics ? "Hide Lyrics" : "Show Lyrics, from LRCLIB")
-        .accessibilityLabel(showsLyrics ? "Hide Lyrics" : "Show Lyrics")
+        .help(island.showsLyrics ? "Hide Lyrics" : "Show Lyrics, from LRCLIB")
+        .accessibilityLabel(island.showsLyrics ? "Hide Lyrics" : "Show Lyrics")
     }
 
     private func control(_ symbol: String, _ label: String, _ command: PlaybackCommand?, size: CGFloat) -> some View {
@@ -340,7 +253,7 @@ public struct NowPlayingIsland: View {
     private var chartColor: NSColor {
         let isLight = background.prefersDarkContent
         let text: NSColor = isLight ? .black : .white
-        guard !theme.isMonochrome, let tint = colors.color(ofArtwork: state.artwork) else { return text }
+        guard !island.theme.isMonochrome, let tint = colors.color(ofArtwork: state.artwork) else { return text }
         let hsb = tint.hsb
         guard hsb.saturation > 0.08 else { return text }
         return NSColor(isLight
@@ -381,17 +294,6 @@ private struct HuggingWidthLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
-    }
-}
-
-private struct IslandControlStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(isEnabled ? (configuration.isPressed ? 0.5 : 1) : 0.3)
-            .scaleEffect(configuration.isPressed ? 0.88 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
