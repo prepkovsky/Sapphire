@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Now Playing as an island floating at the top of the screen: the artwork, the song and its artist, the line being
 /// sung if lyrics are on, how far along it is, and a chart of its bass, with buttons to go back, play or pause, and
-/// skip. Clicking anywhere else opens the app that's playing.
+/// skip. Clicking anywhere else opens the app that's playing; dragging from there moves the island.
 ///
 /// It's drawn in a theme of its own, as widgets are in their surface's: background and tint, corners, shadow, font
 /// and monochrome. Text turns dark on a light tint.
@@ -29,11 +29,23 @@ public struct NowPlayingIsland: View {
     let onOpen: () -> Void
     /// Turns the lyrics on or off, from the button under the bass chart.
     let onLyrics: () -> Void
+    /// Moves the island's window, which follows the pointer.
+    let onDrag: (IslandDrag) -> Void
 
     /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
     @State private var lastSnapshot: NowPlayingSnapshot?
     @State private var isHovered = false
     @State private var isUsingLyrics = false
+    @State private var press: Press?
+
+    /// Where the pointer was pressed, on screen, and whether it has gone far enough since to drag the island rather
+    /// than click it.
+    private struct Press: Equatable {
+        var start: CGPoint
+        /// Where the gesture began in the view, to tell a new press from one that was cancelled without ending.
+        var startInView: CGPoint
+        var isDragging = false
+    }
 
     /// Solid black with a shadow, like an iPhone's Dynamic Island: the island's own look until another is picked.
     public static let standardTheme = Theme(background: WidgetBackground(style: .solid, tint: RGBAColor(red: 0, green: 0, blue: 0)),
@@ -45,10 +57,13 @@ public struct NowPlayingIsland: View {
     static let titleWidthBesideLyrics: CGFloat = 260
     /// Between the title and the lyrics, on top of the row's spacing.
     static let lyricsGap: CGFloat = 8
+    /// How far the pointer goes before a press drags the island rather than clicking it, as far as in the editor.
+    static let dragDistance: CGFloat = 3
 
     public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
                 offersLyrics: Bool = true, previewLyric: String? = nil, isPreview: Bool = false,
-                onOpen: @escaping () -> Void = {}, onLyrics: @escaping () -> Void = {}) {
+                onOpen: @escaping () -> Void = {}, onLyrics: @escaping () -> Void = {},
+                onDrag: @escaping (IslandDrag) -> Void = { _ in }) {
         self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
@@ -57,6 +72,7 @@ public struct NowPlayingIsland: View {
         self.isPreview = isPreview
         self.onOpen = onOpen
         self.onLyrics = onLyrics
+        self.onDrag = onDrag
     }
 
     /// Much wider with lyrics, so the title keeps its room and most lines fit on two lines of 40 characters or more.
@@ -74,7 +90,7 @@ public struct NowPlayingIsland: View {
     public var body: some View {
         let background = background
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // A tap rather than a button around everything, so the playback buttons inside take their own clicks.
+        // A gesture rather than a button around everything, so the playback buttons inside take their own clicks.
         ZStack {
             CardBackground(background: background, cornerRadius: cornerRadius, isPreview: isPreview)
                 // A new song's colour fades in rather than flashing.
@@ -91,7 +107,7 @@ public struct NowPlayingIsland: View {
         .clipShape(shape)
         .overlay { edge(of: shape, on: background) }
         .contentShape(shape)
-        .onTapGesture(perform: onOpen)
+        .gesture(pressGesture)
         .allowsHitTesting(!isPreview)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
@@ -110,6 +126,29 @@ public struct NowPlayingIsland: View {
         .onDisappear { useLyrics(false) }
         .onChange(of: looksUpLyrics) { _, looksUp in useLyrics(looksUp) }
         .accessibilityLabel(accessibilityLabel)
+    }
+
+    /// A click opens the playing app, and a drag moves the island. The pointer is followed on screen, since the view
+    /// moves with its window: in the view's own coordinates, it hardly moves at all. Mouse drags and the trackpad's
+    /// three-finger drag come as the same events.
+    private var pressGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let mouse = NSEvent.mouseLocation
+                guard let press, press.startInView == value.startLocation else {
+                    press = Press(start: mouse, startInView: value.startLocation)
+                    return
+                }
+                let moved = CGSize(width: mouse.x - press.start.x, height: mouse.y - press.start.y)
+                guard press.isDragging || hypot(moved.width, moved.height) >= Self.dragDistance else { return }
+                if !press.isDragging { self.press?.isDragging = true }
+                onDrag(.moved(moved))
+            }
+            .onEnded { _ in
+                let wasDragging = press?.isDragging == true
+                press = nil
+                if wasDragging { onDrag(.ended) } else { onOpen() }
+            }
     }
 
     /// Never rounder than a pill.
