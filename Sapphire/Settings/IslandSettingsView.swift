@@ -18,8 +18,13 @@ struct IslandSettingsView: View {
         Form {
             Section {
                 Toggle("Show what's playing at the top of the screen", isOn: $island.isEnabled)
+                if island.position != nil {
+                    LabeledContent("Moved from under the menu bar") {
+                        Button("Put Back") { island.putBack() }
+                    }
+                }
             } footer: {
-                Text("While a song or video is playing or paused, an island floats just under the menu bar of your main display, over every window. Its buttons play, pause and skip; click anywhere else on it to open the app that's playing. It steps aside while that app is in front.")
+                Text("While a song or video is playing or paused, an island floats just under the menu bar of your main display, over every window. Its buttons play, pause and skip; click anywhere else on it to open the app that's playing, or drag it wherever you like. It steps aside while that app is in front.")
             }
             Section {
                 IslandPreview(theme: theme, showsLyrics: island.showsLyrics)

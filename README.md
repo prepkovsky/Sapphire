@@ -13,7 +13,7 @@ Free, open-source widgets for your Mac's lock screen and desktop. The first one 
   - **At a Glance:** Weather, Up Next, Reminders and Sun & Moon
   - **Your Mac:** Battery, Batteries (for accessories), System and Top Apps
   - **Personal:** Note, Quote of the Day, Photo Frame, Habits and Shortcuts
-- A **Now Playing island**: a small bar under the menu bar, over every window, with the artwork, controls, a live bass chart and optional lyrics. Clicking it opens the app that's playing.
+- A **Now Playing island**: a small bar under the menu bar, over every window, with the artwork, controls, a live bass chart and optional lyrics. Clicking it opens the app that's playing; drag it anywhere you like, and put it back with the button in its corner.
 - **Themes** for each surface: frosted or glass backgrounds, tints taken from your wallpaper or the song's cover, fonts, corners, shadows and monochrome. Any widget can have a look of its own.
 - **Share** themes and whole setups as files, or start from one of 8 built-in setups.
 - **Privacy on the lock screen**: choose how much each widget shows while the Mac is locked.
