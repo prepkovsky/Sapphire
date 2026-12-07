@@ -20,7 +20,7 @@ struct IslandSettingsView: View {
                 Toggle("Show what's playing at the top of the screen", isOn: $island.isEnabled)
                 if island.position != nil {
                     LabeledContent("Moved from under the menu bar") {
-                        Button("Put Back") { island.position = nil }
+                        Button("Put Back") { island.putBack() }
                     }
                 }
             } footer: {

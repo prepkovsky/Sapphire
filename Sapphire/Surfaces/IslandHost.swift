@@ -63,6 +63,7 @@ final class IslandHost {
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.positionKey)
             }
+            panel?.setContent(content())
             placePanel(animated: true)
         }
     }
@@ -258,12 +259,14 @@ final class IslandHost {
 
     private func content() -> some View {
         NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics,
-                         offersLyrics: playsMusic) { [weak self] in
+                         offersLyrics: playsMusic, isMoved: position != nil) { [weak self] in
             self?.openPlayingApp()
         } onLyrics: { [weak self] in
             self?.showsLyrics.toggle()
         } onDrag: { [weak self] drag in
             self?.drag(drag)
+        } onPutBack: { [weak self] in
+            self?.putBack()
         }
         .widgetServices(widgets)
     }
@@ -305,6 +308,13 @@ final class IslandHost {
             position = isHome ? nil : placement.position(of: panel.frame, on: screen.displayID)
             log.notice("Island moved \(isHome ? "back to its place" : "elsewhere", privacy: .public)")
         }
+    }
+
+    /// Back to its own place under the menu bar of the main display, gliding there.
+    func putBack() {
+        guard position != nil else { return }
+        position = nil
+        log.notice("Island put back")
     }
 
     /// Brings the playing app to the front, as clicking it in the Dock would, which also opens a window if it has

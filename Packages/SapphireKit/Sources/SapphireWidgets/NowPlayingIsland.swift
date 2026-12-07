@@ -26,11 +26,15 @@ public struct NowPlayingIsland: View {
     let previewLyric: String?
     /// Drawn to be scaled down, as in Settings: no blur behind it, still bars, and nothing to click.
     let isPreview: Bool
+    /// Dragged away from its own place, which a button in its corner, shown while the pointer is over it, puts it
+    /// back in.
+    let isMoved: Bool
     let onOpen: () -> Void
     /// Turns the lyrics on or off, from the button under the bass chart.
     let onLyrics: () -> Void
     /// Moves the island's window, which follows the pointer.
     let onDrag: (IslandDrag) -> Void
+    let onPutBack: () -> Void
 
     /// What's shown while the song changes, when there's briefly nothing playing, so the island doesn't blink.
     @State private var lastSnapshot: NowPlayingSnapshot?
@@ -59,20 +63,23 @@ public struct NowPlayingIsland: View {
     static let lyricsGap: CGFloat = 8
     /// How far the pointer goes before a press drags the island rather than clicking it, as far as in the editor.
     static let dragDistance: CGFloat = 3
+    static let putBackSize: CGFloat = 18
 
     public init(theme: Theme = NowPlayingIsland.standardTheme, showsBassChart: Bool, showsLyrics: Bool = false,
-                offersLyrics: Bool = true, previewLyric: String? = nil, isPreview: Bool = false,
+                offersLyrics: Bool = true, previewLyric: String? = nil, isPreview: Bool = false, isMoved: Bool = false,
                 onOpen: @escaping () -> Void = {}, onLyrics: @escaping () -> Void = {},
-                onDrag: @escaping (IslandDrag) -> Void = { _ in }) {
+                onDrag: @escaping (IslandDrag) -> Void = { _ in }, onPutBack: @escaping () -> Void = {}) {
         self.theme = theme
         self.showsBassChart = showsBassChart
         self.showsLyrics = showsLyrics
         self.offersLyrics = offersLyrics
         self.previewLyric = previewLyric
         self.isPreview = isPreview
+        self.isMoved = isMoved
         self.onOpen = onOpen
         self.onLyrics = onLyrics
         self.onDrag = onDrag
+        self.onPutBack = onPutBack
     }
 
     /// Much wider with lyrics, so the title keeps its room and most lines fit on two lines of 40 characters or more.
@@ -106,12 +113,23 @@ public struct NowPlayingIsland: View {
         }
         .clipShape(shape)
         .overlay { edge(of: shape, on: background) }
+        .overlay(alignment: .topLeading) {
+            ZStack {
+                if isMoved, isHovered, !isPreview {
+                    putBackButton.transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: isMoved && isHovered)
+        }
         .contentShape(shape)
         .gesture(pressGesture)
         .allowsHitTesting(!isPreview)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: appName.map { "Open \($0)" } ?? "Open") { onOpen() }
+        .accessibilityActions {
+            if isMoved { Button("Put Back", action: onPutBack) }
+        }
         .foregroundStyle(Color.primary)
         .environment(\.colorScheme, background.prefersDarkContent ? .light : .dark)
         .environment(\.isWidgetPreview, isPreview)
@@ -264,6 +282,27 @@ public struct NowPlayingIsland: View {
         }
         // The back symbol, rather than its wider tap area, lines up with the title.
         .padding(.leading, -5)
+    }
+
+    /// Over the corner of the artwork, as near the island's corner as its rounding lets it go, like the button that
+    /// closes a notification.
+    private var putBackButton: some View {
+        let radius = Self.putBackSize / 2
+        let inset = max(radius + 3, cornerRadius - (cornerRadius - radius) / 2.squareRoot() + 1.5)
+        return Button(action: onPutBack) {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(.primary)
+                .frame(width: Self.putBackSize, height: Self.putBackSize)
+                .background(Color(nsColor: .windowBackgroundColor), in: Circle())
+                .overlay { Circle().strokeBorder(.primary.opacity(0.18)) }
+                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                .contentShape(Circle())
+        }
+        .buttonStyle(IslandControlStyle())
+        .help("Put Back Under the Menu Bar")
+        .accessibilityLabel("Put Back")
+        .offset(x: inset - radius, y: inset - radius)
     }
 
     /// Apple Music's lyrics symbol, filled while they show. Small and in the times' colour, so it doesn't stand out,
