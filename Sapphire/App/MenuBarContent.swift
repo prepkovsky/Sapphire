@@ -1,4 +1,5 @@
 import NowPlayingKit
+import SapphireWidgets
 import SwiftUI
 
 struct MenuBarContent: View {
@@ -27,6 +28,7 @@ struct MenuBarContent: View {
         }
         Toggle("Widgets on Desktop", isOn: $desktop.isEnabled)
         Toggle("Now Playing Island", isOn: $island.isEnabled)
+        noteItems
         Button("Edit Widgets…") {
             editor.show()
         }
@@ -69,6 +71,22 @@ struct MenuBarContent: View {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")
+    }
+
+    /// A note pinned to the island, written on the island itself. Run once the menu has closed, so the island can
+    /// take the keyboard.
+    @ViewBuilder
+    private var noteItems: some View {
+        if let note = island.note {
+            if note.isPinned {
+                Button("Edit Pinned Note…") { Task { island.editNote() } }
+            } else {
+                Button("Pin Note Again") { Task { island.pinNoteAgain() } }
+                Button("Pin a New Note…") { Task { island.writeNote() } }
+            }
+        } else {
+            Button("Pin a Note…") { Task { island.writeNote() } }
+        }
     }
 
     private static func describe(_ problem: NowPlayingState.Problem) -> String {

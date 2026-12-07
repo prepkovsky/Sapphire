@@ -44,10 +44,12 @@ let rules: [Rule] = [
     Rule(message: "Widgets can be on the lock screen, where a dialog, or a window taking focus, gets in the way of unlocking. Ask from the editor instead.",
          pattern: #"\bNSAlert\b|\.alert\(|\brunModal\b|\.sheet\(|\.confirmationDialog\(|\.popover\(|\bNSPopover\b|\.file(Importer|Exporter)\(|\bNS(Open|Save)Panel\b|\bmakeKeyAndOrderFront\b|\bNSApp(lication\.shared)?\.activate\b|\.activate\(ignoringOtherApps"#,
          checkedIn: [surfaces, widgets]),
+    // The island's own panel takes the keyboard only while a note is written on it, and the island is never on the
+    // lock screen (checked below).
     Rule(message: "Lock screen and desktop windows are WidgetPanels, which never become key, so the password field keeps the keyboard.",
          pattern: #":\s*(NSWindow|NSPanel)\b|\b(NSWindow|NSPanel)\("#,
          checkedIn: [surfaces],
-         allowedIn: [surfaces + "WidgetPanel.swift"]),
+         allowedIn: [surfaces + "WidgetPanel.swift", surfaces + "IslandPanel.swift"]),
     Rule(message: "Permission prompts go in a service's requestAccess(), which only the editor and Settings call, never a widget that may be on the lock screen.",
          pattern: #"\brequest(FullAccessTo\w+|WriteOnlyAccessTo\w+|Access\((to|for):|Authorization|WhenInUseAuthorization|AlwaysAuthorization)\b"#,
          isFine: { lines, index in
@@ -128,6 +130,19 @@ let panel = read(panelPath).joined(separator: "\n")
 for required in [".nonactivatingPanel", "override var canBecomeKey: Bool { false }", "override var canBecomeMain: Bool { false }"]
 where !panel.contains(required) {
     problems.append(Problem(path: panelPath, line: nil, message: "WidgetPanel must keep `\(required)`: lock screen windows never become key."))
+}
+
+// The island's window never activates Sapphire, and takes the keyboard only when its host lets it, while a note is
+// written on it. The host ends that, and hides the island, while the Mac is locked.
+let islandPanelPath = surfaces + "IslandPanel.swift"
+let islandPanel = read(islandPanelPath).joined(separator: "\n")
+for required in [".nonactivatingPanel", "override var canBecomeKey: Bool { takesKeyboard }", "override var canBecomeMain: Bool { false }"]
+where !islandPanel.contains(required) {
+    problems.append(Problem(path: islandPanelPath, line: nil, message: "IslandPanel must keep `\(required)`: it takes the keyboard only while a note is written."))
+}
+let islandHost = read(surfaces + "IslandHost.swift").joined(separator: "\n")
+if !islandHost.contains("if isWritingNote, !canShowIslands { saveNote() }") || !islandHost.contains("!lockState.isLocked && lockState.isScreenVisible") {
+    problems.append(Problem(path: surfaces + "IslandHost.swift", line: nil, message: "IslandHost must end writing a note, and hide the island, while the Mac is locked."))
 }
 
 // The adapter framework is embedded in the app, never linked to it.

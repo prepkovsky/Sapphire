@@ -5,13 +5,16 @@ import SapphireCore
 import SapphireWidgets
 import SwiftUI
 
-/// Now Playing as an island floating just under the menu bar of the main display (`NowPlayingIsland`), or wherever
-/// it's dragged, over every window, full-screen apps included, and on every Space. It shows while a song or video is
-/// loaded, playing or paused, and a click opens the app playing it. While that app is in front, the island steps
-/// aside. Off until turned on.
+/// An island floating just under the menu bar of the main display, or wherever it's dragged, over every window,
+/// full-screen apps included, and on every Space. It shows one of two islands, in one window and one theme:
 ///
-/// Nothing shows while the Mac is locked or nothing can be seen (`LockStateMonitor.isScreenVisible`), and the
-/// now-playing adapter only runs for it while it's on and something could be seen.
+/// - Now Playing (`NowPlayingIsland`), while a song or video is loaded, playing or paused; a click opens the app
+///   playing it, and while that app is in front, it steps aside. Off until turned on.
+/// - A note pinned from the menu (`NoteIsland`), written, edited, unpinned and deleted on the island itself.
+///
+/// While both have something to show, a blue button in the island's corner switches between them, and the one picked
+/// last stays. Nothing shows while the Mac is locked or nothing can be seen (`LockStateMonitor.isScreenVisible`), and
+/// the now-playing adapter only runs for it while Now Playing is on and something could be seen.
 @Observable
 final class IslandHost {
     var isEnabled = UserDefaults.standard.bool(forKey: IslandHost.enabledKey) {
@@ -68,14 +71,43 @@ final class IslandHost {
         }
     }
 
+    /// The note pinned from the menu, kept while it's unpinned so it can be pinned again; `nil` once deleted.
+    private(set) var note = IslandHost.savedNote() {
+        didSet {
+            guard note != oldValue else { return }
+            if let note, let data = try? JSONEncoder().encode(note) {
+                UserDefaults.standard.set(data, forKey: Self.noteKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.noteKey)
+            }
+        }
+    }
+
+    /// While a note is being written on the island, in a text field that has the keyboard.
+    private(set) var isWritingNote = false
+
+    /// The island on screen now, if any.
+    private(set) var shown: IslandKind?
+
     /// Whether the island is on screen now.
-    private(set) var isShown = false
+    var isShown: Bool { shown != nil }
+
+    /// Whether the island's corner offers the other one: both have something to show, and no note is being written.
+    private(set) var canSwitch = false
 
     @ObservationIgnored private let lockState: LockStateMonitor
     @ObservationIgnored private let nowPlaying: NowPlayingState
     @ObservationIgnored private let widgets: WidgetServices
-    @ObservationIgnored private var panel: WidgetPanel?
+    @ObservationIgnored private var panel: IslandPanel?
+    /// Following what's playing: Now Playing is on, and the island could be seen.
     @ObservationIgnored private var isActive = false
+    /// Whether Now Playing has something to show, as last worked out: it stays so through a gap between songs.
+    @ObservationIgnored private var showsNowPlaying = false
+    /// Which island shows while both have something to: the one picked last. A note first, since it was pinned to be
+    /// seen.
+    @ObservationIgnored private var picked = IslandKind.note
+    /// What's typed in the note's text field so far.
+    @ObservationIgnored private var noteDraft = ""
     @ObservationIgnored private var frontmostApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     /// Whether what's playing is music, the only thing the island offers lyrics for. It stays as it was while there's
     /// briefly nothing between songs, so the island doesn't narrow and widen again.
@@ -90,6 +122,7 @@ final class IslandHost {
     private static let lyricsKey = "Island.lyrics"
     private static let themeKey = "Island.theme"
     private static let positionKey = "Island.position"
+    private static let noteKey = "Island.note"
 
     /// A theme saved by a newer Sapphire loads with what this one knows (see `Theme.init(from:)`).
     private static func savedTheme() -> Theme {
@@ -99,6 +132,11 @@ final class IslandHost {
 
     private static func savedPosition() -> IslandPosition? {
         UserDefaults.standard.data(forKey: positionKey).flatMap { try? JSONDecoder().decode(IslandPosition.self, from: $0) }
+    }
+
+    private static func savedNote() -> PinnedNote? {
+        UserDefaults.standard.data(forKey: noteKey).flatMap { try? JSONDecoder().decode(PinnedNote.self, from: $0) }
+            .flatMap { PinnedNote.text(from: $0.text) != nil ? $0 : nil }
     }
 
     /// Over every window, but under the menus that open from the menu bar, which may reach down over it.
@@ -128,21 +166,39 @@ final class IslandHost {
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.placePanel() }
         })
+        // Clicking anywhere off the island while a note is written on it keeps what was written.
+        observers.append(NotificationCenter.default.addObserver(forName: IslandPanel.didResignKeyNotification,
+                                                                object: nil, queue: .main) { [weak self] notification in
+            let window = (notification.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, window == ObjectIdentifier(panel) else { return }
+                self.saveNote()
+            }
+        })
         refresh()
     }
 
-    /// Starts or stops following what's playing, as the island is turned on and the screen locks or wakes.
+    /// Whether an island could be seen at all: not while the Mac is locked, or while nothing can be seen.
+    private var canShowIslands: Bool {
+        !lockState.isLocked && lockState.isScreenVisible
+    }
+
+    /// Starts or stops following what's playing, as Now Playing is turned on and the screen locks or wakes, and shows
+    /// or hides the island.
     private func refresh() {
-        let active = isEnabled && !lockState.isLocked && lockState.isScreenVisible
-        guard active != isActive else { return }
-        isActive = active
-        if active {
-            nowPlaying.beginUse()
-            follow()
-        } else {
-            nowPlaying.endUse()
-            emptyCheck?.cancel()
+        let active = isEnabled && canShowIslands
+        if active != isActive {
+            isActive = active
+            if active {
+                nowPlaying.beginUse()
+                follow()
+            } else {
+                nowPlaying.endUse()
+                emptyCheck?.cancel()
+            }
         }
+        // Never on the lock screen: what was typed is kept, and the island goes.
+        if isWritingNote, !canShowIslands { saveNote() }
         update()
     }
 
@@ -160,16 +216,41 @@ final class IslandHost {
         }
     }
 
+    /// Shows the island that has something to show, switches to the other, or hides it.
     private func update() {
         if let snapshot = nowPlaying.snapshot, snapshot.isMusic != playsMusic {
             playsMusic = snapshot.isMusic
             panel?.setContent(content())
-            if showsLyrics { placePanel(animated: true) }
+            if showsLyrics, shown == .nowPlaying { placePanel(animated: true) }
         }
-        let shows = isActive && nowPlaying.isAvailable && hasSomethingLoaded && !isPlayingAppInFront
-        guard shows != isShown else { return }
-        isShown = shows
-        if shows { show() } else { hide() }
+        showsNowPlaying = isActive && nowPlaying.isAvailable && hasSomethingLoaded && !isPlayingAppInFront
+        let showsNote = canShowIslands && (isWritingNote || note?.isPinned == true)
+        let kind = isWritingNote && showsNote ? .note : IslandKind.shown(nowPlaying: showsNowPlaying, note: showsNote, picked: picked)
+        let switches = showsNowPlaying && showsNote && !isWritingNote
+        guard kind != shown || switches != canSwitch else { return }
+        let wasShown = shown
+        shown = kind
+        canSwitch = switches
+        if kind == nil {
+            hide()
+        } else if wasShown == nil {
+            show()
+        } else {
+            redraw()
+            // They can be of different widths: Now Playing is wider with lyrics.
+            if kind != wasShown { placePanel(animated: true) }
+        }
+    }
+
+    /// Shows what changed on the island on screen, and lets it have the keyboard only while a note is written on it.
+    private func redraw() {
+        guard let panel else { return }
+        panel.setContent(content())
+        if isWritingNote, shown == .note {
+            panel.takeKeyboard()
+        } else {
+            panel.giveUpKeyboard()
+        }
     }
 
     /// A gap between songs doesn't count as nothing loaded until it has lasted `NowPlayingWidget.emptyDelay`.
@@ -183,7 +264,7 @@ final class IslandHost {
             guard !Task.isCancelled else { return }
             self?.update()
         }
-        return isShown
+        return showsNowPlaying
     }
 
     private var isPlayingAppInFront: Bool {
@@ -197,7 +278,8 @@ final class IslandHost {
         hide(animated: false)
         guard let frame = islandFrame else { return }
         let moves = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let panel = WidgetPanel(frame: moves ? frame.offsetBy(dx: 0, dy: Self.entranceOffset) : frame, content: EmptyView())
+        let panel = IslandPanel(frame: moves ? frame.offsetBy(dx: 0, dy: Self.entranceOffset) : frame, content: EmptyView())
+        panel.onCancel = { [weak self] in self?.cancelNote() }
         panel.alphaValue = 0
         panel.level = Self.windowLevel
         // Follows the rounded corners, and sets the island off from a dark window under it.
@@ -205,8 +287,8 @@ final class IslandHost {
         // On every Space and over full-screen apps, left in place by Mission Control.
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         self.panel = panel
-        panel.setContent(content())
         panel.orderFrontRegardless()
+        redraw()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.4
             context.timingFunction = Self.easeOut
@@ -216,13 +298,14 @@ final class IslandHost {
             // The shadow takes the shape of what the window showed when it was worked out, maybe before SwiftUI drew.
             MainActor.assumeIsolated { panel.invalidateShadow() }
         }
-        log.notice("Island shown (\(self.nowPlaying.snapshot?.sourceBundleID ?? "unknown app", privacy: .public))")
+        log.notice("Island shown (\(self.shown == .note ? "pinned note" : self.nowPlaying.snapshot?.sourceBundleID ?? "unknown app", privacy: .public))")
     }
 
     private func hide(animated: Bool = true) {
         guard let panel else { return }
         self.panel = nil
         dragStart = nil
+        panel.giveUpKeyboard()
         guard animated else {
             panel.close()
             return
@@ -257,18 +340,47 @@ final class IslandHost {
 
     private var isShowingLyrics: Bool { showsLyrics && playsMusic }
 
+    /// The island on screen, in a card both islands share, so switching fades one's content into the other's on a
+    /// background that stays put.
     private func content() -> some View {
-        NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics,
-                         offersLyrics: playsMusic, isMoved: position != nil) { [weak self] in
+        let kind = shown ?? .nowPlaying
+        let nowPlayingIsland = NowPlayingIsland(theme: theme, showsBassChart: showsBassChart, showsLyrics: showsLyrics,
+                                                offersLyrics: playsMusic) { [weak self] in
             self?.openPlayingApp()
         } onLyrics: { [weak self] in
             self?.showsLyrics.toggle()
-        } onDrag: { [weak self] drag in
-            self?.drag(drag)
-        } onPutBack: { [weak self] in
-            self?.putBack()
+        }
+        let draft = Binding { [weak self] in self?.noteDraft ?? "" } set: { [weak self] in self?.noteDraft = $0 }
+        let noteIsland = NoteIsland(theme: theme, text: note?.text ?? "", isEditing: isWritingNote, draft: draft) { [weak self] in
+            self?.editNote()
+        } onUnpin: { [weak self] in
+            self?.unpinNote()
+        } onDelete: { [weak self] in
+            self?.deleteNote()
+        } onSave: { [weak self] in
+            self?.saveNote()
+        } onCancel: { [weak self] in
+            self?.cancelNote()
+        }
+        return IslandCard(theme: theme, isMoved: position != nil, isDraggable: !(kind == .note && isWritingNote),
+                          onOpen: kind == .nowPlaying ? { [weak self] in self?.openPlayingApp() } : nil,
+                          onDrag: { [weak self] drag in self?.drag(drag) }, onPutBack: { [weak self] in self?.putBack() },
+                          switchLabel: kind == .nowPlaying ? NowPlayingIsland.switchLabel : NoteIsland.switchLabel,
+                          onSwitch: canSwitch ? { [weak self] in self?.switchIsland() } : nil) { background in
+            ZStack {
+                switch kind {
+                case .nowPlaying: nowPlayingIsland.content(on: background).transition(.opacity)
+                case .note: noteIsland.content.transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: kind)
         }
         .widgetServices(widgets)
+    }
+
+    /// The size of the island on screen.
+    private var islandSize: CGSize {
+        shown == .note ? NoteIsland.size : NowPlayingIsland.size(showsLyrics: isShowingLyrics)
     }
 
     /// The island's window in its own place on `screen`: centred a little under the menu bar, or under the top of the
@@ -282,7 +394,7 @@ final class IslandHost {
         let screens = NSScreen.screens
         guard let screen = screens.first(where: { $0.displayID != nil && $0.displayID == position?.display }) ?? screens.first
         else { return nil }
-        return IslandPlacement(screen).frame(size: NowPlayingIsland.size(showsLyrics: isShowingLyrics), at: position)
+        return IslandPlacement(screen).frame(size: islandSize, at: position)
     }
 
     /// Moves the window with the pointer, onto the display under it, and keeps where it's let go. Back in its own
@@ -295,7 +407,7 @@ final class IslandHost {
             dragStart = start
             let mouse = NSEvent.mouseLocation
             guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? panel.screen else { return }
-            let size = NowPlayingIsland.size(showsLyrics: isShowingLyrics)
+            let size = islandSize
             let moved = CGRect(x: start.x + distance.width - size.width / 2, y: start.y + distance.height - size.height / 2,
                                width: size.width, height: size.height)
             panel.setFrame(IslandPlacement(screen).dragged(moved, snapping: !NSEvent.modifierFlags.contains(.command)), display: true)
@@ -316,6 +428,90 @@ final class IslandHost {
         position = nil
         log.notice("Island put back")
     }
+
+    /// Shows the other island, which stays while both have something to show.
+    func switchIsland() {
+        guard canSwitch, let shown else { return }
+        picked = shown.other
+        log.notice("Island switched to \(self.picked.rawValue, privacy: .public)")
+        update()
+    }
+
+    // MARK: Pinned note
+
+    /// Shows the note's island with an empty text field, from the menu. What's written replaces a note that was
+    /// unpinned.
+    func writeNote() {
+        startWriting("")
+    }
+
+    /// The pinned note, in its text field on the island.
+    func editNote() {
+        guard let note else { return }
+        startWriting(note.text)
+    }
+
+    private func startWriting(_ text: String) {
+        guard canShowIslands else { return }
+        noteDraft = text
+        isWritingNote = true
+        picked = .note
+        log.notice("Writing a note on the island")
+        update()
+        redraw()
+    }
+
+    /// Keeps what was written, pinned. With nothing written, the note stays as it was, and a new one isn't made.
+    func saveNote() {
+        guard isWritingNote else { return }
+        isWritingNote = false
+        if let text = PinnedNote.text(from: noteDraft) {
+            note = PinnedNote(text: text)
+            log.notice("Note pinned")
+        }
+        noteDraft = ""
+        update()
+        redraw()
+    }
+
+    /// Leaves the note as it was, or without one if it was new.
+    func cancelNote() {
+        guard isWritingNote else { return }
+        isWritingNote = false
+        noteDraft = ""
+        update()
+        redraw()
+    }
+
+    /// Takes the note off the screen, keeping it for the menu to pin again.
+    func unpinNote() {
+        guard note?.isPinned == true else { return }
+        note?.isPinned = false
+        log.notice("Note unpinned")
+        update()
+    }
+
+    func pinNoteAgain() {
+        guard note != nil else { return }
+        note?.isPinned = true
+        picked = .note
+        log.notice("Note pinned again")
+        update()
+        redraw()
+    }
+
+    func deleteNote() {
+        guard note != nil else { return }
+        if isWritingNote { cancelNote() }
+        note = nil
+        log.notice("Note deleted")
+        update()
+    }
+
+    #if DEBUG
+    /// The island's window, for debug builds' tests to type into and take pictures of.
+    var panelForTesting: IslandPanel? { panel }
+    #endif
 
     /// Brings the playing app to the front, as clicking it in the Dock would, which also opens a window if it has
     /// none. For a browser, that's the browser: which tab plays isn't known.
