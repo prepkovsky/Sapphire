@@ -24,7 +24,7 @@ struct IslandSettingsView: View {
                     }
                 }
             } footer: {
-                Text("While a song or video is playing or paused, an island floats just under the menu bar of your main display, over every window. Its buttons play, pause and skip; click anywhere else on it to open the app that's playing, or drag it wherever you like. It steps aside while that app is in front.")
+                Text("While a song or video is playing or paused, an island floats just under the menu bar of your main display, over every window. Its buttons play, pause and skip; click anywhere else on it to open the app that's playing, or drag it wherever you like. It steps aside while that app is in front. A note pinned from Sapphire's menu shows in the same place and look; while both have something to show, the blue button in the island's corner switches between them.")
             }
             Section {
                 IslandPreview(theme: theme, showsLyrics: island.showsLyrics)
