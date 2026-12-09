@@ -7,9 +7,10 @@ struct ThemeTests {
     private let blue = RGBAColor(red: 0, green: 0, blue: 1, opacity: 0.4)
 
     private func widget(background: WidgetBackground? = nil, cornerRadius: Double? = nil, shadow: Bool? = nil,
-                        font: WidgetFont? = nil, monochrome: Bool? = nil) -> WidgetInstance {
+                        font: WidgetFont? = nil, monochrome: Bool? = nil, artworkInColor: Bool? = nil) -> WidgetInstance {
         WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5),
-                       background: background, cornerRadius: cornerRadius, hasShadow: shadow, isMonochrome: monochrome, font: font)
+                       background: background, cornerRadius: cornerRadius, hasShadow: shadow, isMonochrome: monochrome,
+                       keepsArtworkInColor: artworkInColor, font: font)
     }
 
     @Test func widgetsTakeTheThemeUnlessTheyHaveTheirOwn() {
@@ -57,6 +58,22 @@ struct ThemeTests {
         #expect(Theme.standard.appearance(of: widget(monochrome: true)).isMonochrome)
     }
 
+    @Test func coversStayInColourAsTheThemeSaysUnlessTheWidgetSaysOtherwise() {
+        let theme = Theme(isMonochrome: true, keepsArtworkInColor: true)
+        let themed = theme.appearance(of: widget())
+        #expect(themed.isMonochrome)
+        #expect(themed.keepsArtworkInColor)
+        // The rest is monochrome as ever: neutral glass.
+        #expect(themed.background.isNeutralGlass)
+        #expect(!theme.appearance(of: widget(artworkInColor: false)).keepsArtworkInColor)
+        #expect(!Theme(isMonochrome: true).appearance(of: widget()).keepsArtworkInColor)
+        // A widget monochrome on its own takes the theme's choice for its cover until it makes its own.
+        let colourTheme = Theme(keepsArtworkInColor: true)
+        #expect(colourTheme.appearance(of: widget(monochrome: true)).keepsArtworkInColor)
+        #expect(!Theme.standard.appearance(of: widget(monochrome: true)).keepsArtworkInColor)
+        #expect(Theme.standard.appearance(of: widget(monochrome: true, artworkInColor: true)).keepsArtworkInColor)
+    }
+
     @Test func cardsWithoutABackgroundCastNoShadow() {
         let theme = Theme(background: WidgetBackground(style: .none), hasShadow: true)
         #expect(!theme.appearance(of: widget()).castsShadow)
@@ -74,11 +91,14 @@ struct ThemeTests {
 
     @Test func roundTripsAndToleratesNewerThemes() throws {
         let theme = Theme(background: WidgetBackground(style: .frosted, tint: blue, tintSource: .artwork),
-                          cornerRadius: 30, hasShadow: true, font: .monospaced, isMonochrome: true)
+                          cornerRadius: 30, hasShadow: true, font: .monospaced, isMonochrome: true, keepsArtworkInColor: true)
         let data = try JSONEncoder().encode(theme)
         #expect(try JSONDecoder().decode(Theme.self, from: data) == theme)
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect((object["background"] as? [String: Any])?["tintFrom"] as? String == "artwork")
+        #expect(object["artworkInColor"] as? Bool == true)
+        // Themes from before covers could stay in colour turn them grey, as they did then.
+        #expect(try !JSONDecoder().decode(Theme.self, from: Data(#"{"monochrome": true}"#.utf8)).keepsArtworkInColor)
 
         let future = try JSONDecoder().decode(Theme.self, from: Data(#"""
         {"background": {"style": "hologram", "tintFrom": "heartbeat"}, "font": "handwriting",
@@ -119,7 +139,8 @@ struct ThemeTests {
     }
 
     @Test func useThemeForAllClearsWhatWidgetsSetThemselves() {
-        var layout = SurfaceLayout(widgets: [widget(background: .standard, font: .serif, monochrome: true), widget()],
+        var layout = SurfaceLayout(widgets: [widget(background: .standard, font: .serif, monochrome: true),
+                                             widget(artworkInColor: true), widget()],
                                    theme: Theme(font: .rounded))
         layout.useThemeForAllWidgets()
         #expect(layout.widgets.allSatisfy { !$0.hasOwnAppearance })

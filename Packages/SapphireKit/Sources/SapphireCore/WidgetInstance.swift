@@ -26,6 +26,8 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
     public var font: WidgetFont?
     /// Black and white: artwork goes grey and coloured accents take the text's colour. The background keeps its own.
     public var isMonochrome: Bool?
+    /// While monochrome, whether the album cover stays in colour.
+    public var keepsArtworkInColor: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -39,6 +41,7 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         cornerRadius: Double? = nil,
         hasShadow: Bool? = nil,
         isMonochrome: Bool? = nil,
+        keepsArtworkInColor: Bool? = nil,
         font: WidgetFont? = nil
     ) {
         self.id = id
@@ -52,6 +55,7 @@ public struct WidgetInstance: Identifiable, Hashable, Codable, Sendable {
         self.cornerRadius = cornerRadius.map(Theme.clampedCornerRadius)
         self.hasShadow = hasShadow
         self.isMonochrome = isMonochrome
+        self.keepsArtworkInColor = keepsArtworkInColor
         self.font = font
     }
 }
@@ -69,6 +73,7 @@ extension WidgetInstance {
     /// Whether the widget has a background, corners, shadow, font or monochrome of its own rather than its theme's.
     public var hasOwnAppearance: Bool {
         background != nil || cornerRadius != nil || hasShadow != nil || font != nil || isMonochrome != nil
+            || keepsArtworkInColor != nil
     }
 
     /// The same widget somewhere else, for comparing two widgets apart from where they are.
@@ -88,6 +93,7 @@ extension WidgetInstance {
         case id, kind, size, center, options, privacy, variants, background, cornerRadius, font
         case hasShadow = "shadow"
         case isMonochrome = "monochrome"
+        case keepsArtworkInColor = "artworkInColor"
     }
 
     /// Settings added since the first version may be missing, and take their defaults.
@@ -108,6 +114,7 @@ extension WidgetInstance {
         cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius).map(Theme.clampedCornerRadius)
         hasShadow = try container.decodeIfPresent(Bool.self, forKey: .hasShadow)
         isMonochrome = try container.decodeIfPresent(Bool.self, forKey: .isMonochrome)
+        keepsArtworkInColor = try container.decodeIfPresent(Bool.self, forKey: .keepsArtworkInColor)
         // A font this version doesn't know is drawn as the theme's, rather than failing the whole file.
         font = (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) }
     }
@@ -127,6 +134,7 @@ extension WidgetInstance {
         try container.encodeIfPresent(cornerRadius, forKey: .cornerRadius)
         try container.encodeIfPresent(hasShadow, forKey: .hasShadow)
         try container.encodeIfPresent(isMonochrome, forKey: .isMonochrome)
+        try container.encodeIfPresent(keepsArtworkInColor, forKey: .keepsArtworkInColor)
         try container.encodeIfPresent(font?.rawValue, forKey: .font)
     }
 }

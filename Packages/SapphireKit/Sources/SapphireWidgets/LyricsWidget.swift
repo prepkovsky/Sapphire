@@ -16,6 +16,7 @@ public struct LyricsWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .large]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music
+    public static let showsArtwork = true
 
     public static func onlineService(for options: Options) -> OnlineService? { .lyrics }
     public static let redactedSummary: String? = "Just “Playing”"
@@ -41,6 +42,7 @@ public struct LyricsWidget: SapphireWidget {
 
 struct LyricsView: View {
     @Environment(NowPlayingState.self) private var state
+    @Environment(\.isWidgetMonochrome) private var isMonochrome
     let context: WidgetContext
 
     private var isRedacted: Bool { context.privacy != .full }
@@ -162,6 +164,8 @@ struct LyricsView: View {
                     .blur(radius: 30)
                     // An app's icon, for players that send no artwork, has a margin that would darken the edges.
                     .scaleEffect(state.artwork == nil ? AppIconArtwork.bleed : 1.3)
+                    // Grey even when the cover keeps its colour: it's the widget's backdrop, not the cover.
+                    .grayscale(isMonochrome ? 1 : 0)
                     .overlay(Color.black.opacity(0.35))
             } else {
                 LinearGradient(colors: [Color(white: 0.3), Color(white: 0.1)], startPoint: .top, endPoint: .bottom)

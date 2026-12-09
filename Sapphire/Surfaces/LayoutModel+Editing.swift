@@ -142,6 +142,23 @@ extension LayoutModel {
         }
     }
 
+    /// Whether the widget's album cover stays in colour while it's monochrome.
+    func setArtworkInColor(_ keepsArtworkInColor: Bool, for id: WidgetInstance.ID, on target: LayoutTarget) {
+        update(target, as: LayoutEdit("Album Cover in Colour", widget: id)) { layout in
+            layout.setArtworkInColor(keepsArtworkInColor, for: id)
+            return true
+        }
+    }
+
+    /// Monochrome, and whether the album cover keeps its colour, both go back to the theme's.
+    func useThemeMonochrome(for id: WidgetInstance.ID, on target: LayoutTarget) {
+        update(target, as: LayoutEdit("Use Theme's Setting", widget: id)) { layout in
+            layout.setMonochrome(nil, for: id)
+            layout.setArtworkInColor(nil, for: id)
+            return true
+        }
+    }
+
     /// `nil` goes back to the theme's.
     func setFont(_ font: WidgetFont?, for id: WidgetInstance.ID, on target: LayoutTarget) {
         update(target, as: LayoutEdit("Font", widget: id)) { layout in

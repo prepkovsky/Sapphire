@@ -48,10 +48,15 @@ struct ThemeSettings: View {
             Toggle("Monochrome", isOn: Binding { theme.isMonochrome } set: { isOn in
                 layouts.updateTheme(on: surface) { $0.isMonochrome = isOn }
             })
+            if theme.isMonochrome {
+                Toggle("Keep album covers in colour", isOn: Binding { theme.keepsArtworkInColor } set: { isOn in
+                    layouts.updateTheme(on: surface) { $0.keepsArtworkInColor = isOn }
+                })
+            }
         } header: {
             Text("Text")
         } footer: {
-            Explanation("Standard keeps each widget's own mix of fonts, such as rounded figures beside plain text. Monochrome turns widgets black and white, on neutral glass.")
+            Explanation("Standard keeps each widget's own mix of fonts, such as rounded figures beside plain text. Monochrome turns widgets black and white, on neutral glass, though album covers in Now Playing and Lyrics can keep their colour.")
         }
         let own = layouts.document.allWidgets(on: surface).filter(\.hasOwnAppearance).count
         if own > 0 {

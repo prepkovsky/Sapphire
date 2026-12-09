@@ -49,6 +49,10 @@ public struct IslandCard<Content: View>: View {
     let switchLabel: String
     /// Shows the other island; `nil` while there's only this one.
     let onSwitch: (() -> Void)?
+    /// Whether the content shows an album cover, which a monochrome theme can leave in colour. As with widgets
+    /// (`SapphireWidget.showsArtwork`), the content then isn't turned grey as a whole, so the rest must be black and
+    /// white already.
+    let showsArtwork: Bool
     let content: (WidgetBackground) -> Content
 
     @State private var isHovered = false
@@ -57,7 +61,7 @@ public struct IslandCard<Content: View>: View {
     public init(theme: Theme, isPreview: Bool = false, isMoved: Bool = false, isDraggable: Bool = true,
                 onOpen: (() -> Void)? = nil, onDrag: @escaping (IslandDrag) -> Void = { _ in },
                 onPutBack: @escaping () -> Void = {}, switchLabel: String = "", onSwitch: (() -> Void)? = nil,
-                @ViewBuilder content: @escaping (WidgetBackground) -> Content) {
+                showsArtwork: Bool = false, @ViewBuilder content: @escaping (WidgetBackground) -> Content) {
         self.theme = theme
         self.isPreview = isPreview
         self.isMoved = isMoved
@@ -67,6 +71,7 @@ public struct IslandCard<Content: View>: View {
         self.onPutBack = onPutBack
         self.switchLabel = switchLabel
         self.onSwitch = onSwitch
+        self.showsArtwork = showsArtwork
         self.content = content
     }
 
@@ -81,7 +86,7 @@ public struct IslandCard<Content: View>: View {
                 .animation(.easeInOut(duration: 0.8), value: background.tint)
             if isHovered, onOpen != nil { shape.fill(.primary.opacity(0.07)) }
             content(background)
-                .grayscale(theme.isMonochrome ? 1 : 0)
+                .grayscale(theme.isMonochrome && !(showsArtwork && theme.keepsArtworkInColor) ? 1 : 0)
                 .fontDesign(theme.font.design)
                 // With no background, a shadow keeps the content readable over anything.
                 .shadow(color: .black.opacity(background.style == .none ? 0.5 : 0), radius: 4, y: 1)

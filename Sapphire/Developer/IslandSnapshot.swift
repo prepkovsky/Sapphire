@@ -13,6 +13,9 @@ import SwiftUI
 /// theme instead of its own; `"settings": true` draws the island's Settings tab instead. With `"opensPlayingApp": true` instead of a path, it does what a click on the island does; `"togglesLyrics": true`, what a click on its lyrics button does; `"dragsBy": [x, y]`, what dragging it that many points right and up, then letting go, does.
 ///
 /// The pinned note: `"note": "Text"` draws the note's island instead, `"editing": true` with its text field, and `"hovered": true` with the blue switch button, and the put-back button with `"moved": true`. On the real island, `"writesNote"`, `"editsNote"`, `"savesNote"`, `"cancelsNote"`, `"unpinsNote"`, `"pinsNoteAgain"`, `"deletesNote"` and `"switches"` (each `true`) do what the menu and the island's buttons do; `"types": "Text"` types into the island's window, and `"presses": "return"` or `"escape"` presses that key; `"clicksAt": [x, y]` clicks that many points from the island's top left corner. `"live": "/tmp/live.png"` saves the island on screen now, and `"reports": true` logs what it shows. They run in that order, a moment apart, so the island can catch up between them. Debug builds only.
+///
+/// Pictures come from `cacheDisplay`, which leaves out SwiftUI's filters: a monochrome island shows in colour. To see
+/// the grey, draw the island with `isPreview: true` through `ImageRenderer`, which has no AppKit views to leave blank.
 final class IslandSnapshot: NSObject {
     private struct Request: Decodable {
         var path: String?

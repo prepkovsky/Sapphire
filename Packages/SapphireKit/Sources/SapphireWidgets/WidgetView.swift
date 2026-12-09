@@ -79,8 +79,10 @@ public struct WidgetView: View {
         let appearance = appearance
         let background = background
         let shape = RoundedRectangle(cornerRadius: appearance.cornerRadius, style: .continuous)
+        let kind = WidgetCatalog.kind(widget.kind)
+        let keepsArtworkInColor = appearance.keepsArtworkInColor && kind?.showsArtwork == true
         return Group {
-            if let kind = WidgetCatalog.kind(widget.kind) {
+            if let kind {
                 kind.makeView(options: widget.options,
                               context: WidgetContext(size: widget.size, variant: kind.variant(of: widget), surface: surface,
                                                      privacy: kind.privacy(for: widget, on: surface)))
@@ -92,8 +94,9 @@ public struct WidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Widgets give their accents the text's colour themselves; this turns the rest, such as artwork, grey.
-        .grayscale(appearance.isMonochrome ? 1 : 0)
+        // Widgets give their accents the text's colour themselves; this turns the rest, such as artwork, grey. One
+        // whose cover keeps its colour greys anything else in colour itself (see `SapphireWidget.showsArtwork`).
+        .grayscale(appearance.isMonochrome && !keepsArtworkInColor ? 1 : 0)
         .environment(\.isWidgetMonochrome, appearance.isMonochrome)
         // Reaches text whose font leaves the design open; `widgetFont` takes it for text that sets its own.
         .fontDesign(appearance.font.design)

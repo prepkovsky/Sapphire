@@ -79,7 +79,7 @@ public struct NowPlayingIsland: View {
 
     public var body: some View {
         IslandCard(theme: theme, isPreview: isPreview, isMoved: isMoved, onOpen: onOpen, onDrag: onDrag,
-                   onPutBack: onPutBack, switchLabel: Self.switchLabel, onSwitch: onSwitch) { background in
+                   onPutBack: onPutBack, switchLabel: Self.switchLabel, onSwitch: onSwitch, showsArtwork: true) { background in
             content(on: background)
         }
     }

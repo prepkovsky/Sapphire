@@ -12,14 +12,18 @@ public struct Theme: Hashable, Sendable {
     public var hasShadow: Bool
     public var font: WidgetFont
     public var isMonochrome: Bool
+    /// While monochrome, album covers stay in colour, and only the rest goes black and white.
+    public var keepsArtworkInColor: Bool
 
     public init(background: WidgetBackground = .standard, cornerRadius: Double = Theme.standardCornerRadius,
-                hasShadow: Bool = false, font: WidgetFont = .standard, isMonochrome: Bool = false) {
+                hasShadow: Bool = false, font: WidgetFont = .standard, isMonochrome: Bool = false,
+                keepsArtworkInColor: Bool = false) {
         self.background = background
         self.cornerRadius = Self.clampedCornerRadius(cornerRadius)
         self.hasShadow = hasShadow
         self.font = font
         self.isMonochrome = isMonochrome
+        self.keepsArtworkInColor = keepsArtworkInColor
     }
 
     public static let standard = Theme()
@@ -40,7 +44,8 @@ public struct Theme: Hashable, Sendable {
     }
 
     /// How `widget` is drawn: with its own background, corners, shadow, font and monochrome where it has them, and
-    /// the theme's otherwise.
+    /// the theme's otherwise. A widget that is monochrome on its own keeps its covers as the theme says, unless it
+    /// says otherwise too.
     public func appearance(of widget: WidgetInstance) -> WidgetAppearance {
         let isMonochrome = widget.isMonochrome ?? self.isMonochrome
         let background = (widget.background ?? background).drawn(monochrome: isMonochrome)
@@ -48,6 +53,7 @@ public struct Theme: Hashable, Sendable {
             background: background,
             font: widget.font ?? font,
             isMonochrome: isMonochrome,
+            keepsArtworkInColor: widget.keepsArtworkInColor ?? keepsArtworkInColor,
             cornerRadius: widget.cornerRadius ?? cornerRadius,
             castsShadow: background.style != .none && ((widget.hasShadow ?? hasShadow) || background.isNeutralGlass))
     }
@@ -59,6 +65,8 @@ public struct WidgetAppearance: Hashable, Sendable {
     public var background: WidgetBackground
     public var font: WidgetFont
     public var isMonochrome: Bool
+    /// While monochrome, whether album covers stay in colour. Only widgets that show one take it.
+    public var keepsArtworkInColor: Bool
     public var cornerRadius: Double
     /// Whether the card casts a shadow. One with no background never does: its content has a shadow of its own.
     public var castsShadow: Bool
@@ -69,6 +77,7 @@ extension Theme: Codable {
         case background, cornerRadius, font
         case hasShadow = "shadow"
         case isMonochrome = "monochrome"
+        case keepsArtworkInColor = "artworkInColor"
     }
 
     /// Anything missing takes the standard theme's value, and a font from a newer Sapphire is drawn as the
@@ -80,7 +89,8 @@ extension Theme: Codable {
             cornerRadius: try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? Self.standardCornerRadius,
             hasShadow: try container.decodeIfPresent(Bool.self, forKey: .hasShadow) ?? false,
             font: (try? container.decodeIfPresent(String.self, forKey: .font)).flatMap { $0.flatMap(WidgetFont.init(rawValue:)) } ?? .standard,
-            isMonochrome: try container.decodeIfPresent(Bool.self, forKey: .isMonochrome) ?? false)
+            isMonochrome: try container.decodeIfPresent(Bool.self, forKey: .isMonochrome) ?? false,
+            keepsArtworkInColor: try container.decodeIfPresent(Bool.self, forKey: .keepsArtworkInColor) ?? false)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -90,6 +100,7 @@ extension Theme: Codable {
         try container.encode(hasShadow, forKey: .hasShadow)
         try container.encode(font.rawValue, forKey: .font)
         try container.encode(isMonochrome, forKey: .isMonochrome)
+        try container.encode(keepsArtworkInColor, forKey: .keepsArtworkInColor)
     }
 }
 

@@ -24,6 +24,11 @@ struct WidgetCatalogTests {
         #expect(WidgetCatalog.kind("fromTheFuture") == nil)
     }
 
+    /// Only these grey the rest themselves when their cover keeps its colour; any other widget is greyed whole.
+    @Test func onlyMusicWidgetsShowArtwork() {
+        #expect(WidgetCatalog.all.filter(\.showsArtwork).map(\.id).sorted() == ["lyrics", "nowPlaying"])
+    }
+
     @Test func storesDefaultOptions() {
         #expect(WidgetCatalog.kind("clock")?.defaultOptions == .object(["showsSeconds": .bool(false)]))
     }

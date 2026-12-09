@@ -81,6 +81,21 @@ struct WidgetAppearanceTests {
         }
     }
 
+    @Test func savesTheCoversColourOnlyWhenTheWidgetHasItsOwn() throws {
+        var widget = WidgetInstance(kind: "nowPlaying", size: .medium, center: RelativePoint(x: 0.5, y: 0.5))
+        let plain = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any])
+        #expect(plain["artworkInColor"] == nil)
+        #expect(!widget.hasOwnAppearance)
+        for value in [true, false] {
+            widget.keepsArtworkInColor = value
+            let data = try JSONEncoder().encode(widget)
+            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(object["artworkInColor"] as? Bool == value)
+            #expect(try JSONDecoder().decode(WidgetInstance.self, from: data).keepsArtworkInColor == value)
+            #expect(widget.hasOwnAppearance)
+        }
+    }
+
     @Test func savesTheFontOnlyWhenPicked() throws {
         var widget = WidgetInstance(kind: "clock", size: .small, center: RelativePoint(x: 0.5, y: 0.5))
         let plain = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any])

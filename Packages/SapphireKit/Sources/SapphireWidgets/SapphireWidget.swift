@@ -71,6 +71,10 @@ public protocol SapphireWidget: SendableMetatype {
     static var category: WidgetCategory { get }
     /// Where the widget may go. Some only make sense, or are only safe, on the desktop.
     static var surfaces: [Surface] { get }
+    /// Whether the widget shows an album cover, which can stay in colour while the widget is monochrome
+    /// (`WidgetAppearance.keepsArtworkInColor`). Then it isn't turned grey as a whole, so anything else in colour,
+    /// such as a backdrop blurred from the cover, has to go grey on its own.
+    static var showsArtwork: Bool { get }
 
     /// The layouts the widget offers at `size`, the default first. Widgets with a single layout leave this out.
     static func variants(for size: WidgetSize) -> [WidgetVariant]
@@ -95,6 +99,8 @@ extension SapphireWidget {
     public static var redactedSummary: String? { nil }
 
     public static var surfaces: [Surface] { Surface.allCases }
+
+    public static var showsArtwork: Bool { false }
 
     public static func variants(for size: WidgetSize) -> [WidgetVariant] { [] }
 
@@ -139,6 +145,7 @@ public struct WidgetKind: Identifiable, Sendable {
     public let redactedSummary: String?
     public let category: WidgetCategory
     public let surfaces: [Surface]
+    public let showsArtwork: Bool
     public let defaultOptions: JSONValue
     private let variantsBySize: [WidgetSize: [WidgetVariant]]
     private let render: @MainActor @Sendable (JSONValue, WidgetContext) -> AnyView
@@ -156,6 +163,7 @@ public struct WidgetKind: Identifiable, Sendable {
         redactedSummary = Widget.redactedSummary
         category = Widget.category
         surfaces = Widget.surfaces
+        showsArtwork = Widget.showsArtwork
         defaultOptions = (try? JSONValue(encoding: Widget.defaultOptions)) ?? .emptyObject
         variantsBySize = Dictionary(uniqueKeysWithValues: WidgetSize.allCases.map { ($0, Widget.variants(for: $0)) })
         render = { options, context in

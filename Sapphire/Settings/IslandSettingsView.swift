@@ -56,10 +56,13 @@ struct IslandSettingsView: View {
             Section {
                 FontPicker(selection: theme.font) { island.theme.font = $0 }
                 Toggle("Monochrome", isOn: $island.theme.isMonochrome)
+                if theme.isMonochrome {
+                    Toggle("Keep the album cover in colour", isOn: $island.theme.keepsArtworkInColor)
+                }
             } header: {
                 Text("Text")
             } footer: {
-                Text("Monochrome turns the island black and white, on neutral glass.")
+                Text("Monochrome turns the island black and white, on neutral glass, though the album cover can keep its colour.")
             }
             Section {
                 Toggle("Show lyrics", isOn: $island.showsLyrics)

@@ -42,6 +42,7 @@ public struct NowPlayingWidget: SapphireWidget {
     public static let sizes: [WidgetSize] = [.medium, .large, .small]
     public static let defaultOptions = Options()
     public static let category = WidgetCategory.music
+    public static let showsArtwork = true
 
     public static func onlineService(for options: Options) -> OnlineService? {
         options.showsLyrics ? .lyrics : nil
@@ -95,6 +96,7 @@ public struct NowPlayingWidget: SapphireWidget {
 
 struct NowPlayingView: View {
     @Environment(NowPlayingState.self) private var state
+    @Environment(\.isWidgetMonochrome) private var isMonochrome
     let options: NowPlayingWidget.Options
     let context: WidgetContext
 
@@ -360,6 +362,8 @@ struct NowPlayingView: View {
                         .scaleEffect(visibleArtwork == nil ? AppIconArtwork.bleed : 1)
                         .blur(radius: 50, opaque: true)
                         .saturation(1.4)
+                        // Grey even when the cover keeps its colour: it's the widget's backdrop, not the cover.
+                        .grayscale(isMonochrome ? 1 : 0)
                         .overlay(Color.black.opacity(0.3))
                         .allowsHitTesting(false)
                 }

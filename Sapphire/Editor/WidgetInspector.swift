@@ -144,6 +144,7 @@ struct WidgetInspector: View {
         let kind = WidgetCatalog.kind(widget.kind)
         let theme = layouts.document[editor.surface].theme
         let appearance = theme.appearance(of: widget)
+        let showsArtwork = kind?.showsArtwork == true
         Form {
             // The minimal style names it in the switch above only, and the maximal one over the form.
             if style == .standard {
@@ -215,14 +216,22 @@ struct WidgetInspector: View {
                 } set: { isOn in
                     layouts.setMonochrome(isOn, for: widget.id, on: editor.target)
                 })
-                if widget.isMonochrome != nil {
+                if showsArtwork, appearance.isMonochrome {
+                    Toggle("Keep album cover in colour", isOn: Binding {
+                        appearance.keepsArtworkInColor
+                    } set: { isOn in
+                        layouts.setArtworkInColor(isOn, for: widget.id, on: editor.target)
+                    })
+                }
+                if widget.isMonochrome != nil || widget.keepsArtworkInColor != nil {
                     Button("Use Theme's Setting") {
-                        layouts.setMonochrome(nil, for: widget.id, on: editor.target)
+                        layouts.useThemeMonochrome(for: widget.id, on: editor.target)
                     }
                 }
             } footer: {
-                Explanation("Black and white: artwork goes grey, coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off."
-                     + (widget.isMonochrome == nil ? " From the theme." : ""))
+                let artwork = showsArtwork ? "the album cover goes grey unless you keep it in colour" : "artwork goes grey"
+                Explanation("Black and white: \(artwork), coloured details take the text's colour, and the background becomes neutral glass, a light blur with a soft white sheen. Your own background comes back when you turn this off."
+                     + (widget.isMonochrome == nil && widget.keepsArtworkInColor == nil ? " From the theme." : ""))
             }
             options(for: widget)
             WidgetOptionsSections(widget: widget, target: editor.target)

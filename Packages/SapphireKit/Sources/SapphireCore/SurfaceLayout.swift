@@ -180,6 +180,12 @@ public struct SurfaceLayout: Hashable, Sendable {
         widgets[index].isMonochrome = isMonochrome
     }
 
+    /// Whether the widget's album cover stays in colour while it's monochrome. `nil` goes back to the theme's.
+    public mutating func setArtworkInColor(_ keepsArtworkInColor: Bool?, for id: WidgetInstance.ID) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[index].keepsArtworkInColor = keepsArtworkInColor
+    }
+
     /// `nil` goes back to the theme's.
     public mutating func setFont(_ font: WidgetFont?, for id: WidgetInstance.ID) {
         guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
@@ -206,6 +212,7 @@ public struct SurfaceLayout: Hashable, Sendable {
             widgets[index].hasShadow = nil
             widgets[index].font = nil
             widgets[index].isMonochrome = nil
+            widgets[index].keepsArtworkInColor = nil
         }
     }
 
