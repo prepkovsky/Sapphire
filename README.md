@@ -2,8 +2,6 @@
 
 Free, open-source widgets for your Mac's lock screen and desktop. The first one shows what's playing, whether it's Spotify, Apple Music, YouTube or something else.
 
-> **Status: early development.** There's nothing to download yet. The first public release will be 1.0.
-
 ## Features
 
 - Widgets on the **lock screen** and the **desktop**, placed anywhere in an editor with alignment guides and undo. You can also drag them into place on the real lock screen, or remove them all at once to start over.
@@ -22,13 +20,15 @@ Free, open-source widgets for your Mac's lock screen and desktop. The first one 
 
 ## How it works
 
-macOS has no public API for drawing on the lock screen or for reading what other apps are playing, so Sapphire uses private macOS frameworks for both: SkyLight for the lock screen, and MediaRemote for now playing. A macOS update can change these frameworks. Sapphire keeps that code isolated, and if a feature stops working, it turns that feature off instead of breaking anything. Private APIs are also why Sapphire is distributed outside the Mac App Store.
+macOS has no public API for drawing on the lock screen or for reading what other apps are playing, so Sapphire uses private macOS frameworks for both: SkyLight for the lock screen, and MediaRemote for now playing. A macOS update can change these frameworks. Sapphire keeps that code isolated, and if a feature stops working, it turns that feature off instead of breaking anything. Private APIs are also why Sapphire can't be on the Mac App Store.
 
 Now playing comes from [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg (BSD 3-Clause), included in `Vendor/`.
 
 The island's bass chart listens to what the Mac plays through a Core Audio process tap (macOS 14.2 or later). macOS asks once for System Audio Recording permission when you turn the chart on in Settings. The sound is measured as it plays and never recorded or stored.
 
 ## Building
+
+There's no ready-made download: clone the repo, build it, and change whatever you like. It's signed to run locally, so you don't need a developer account.
 
 Requirements: macOS 14 or later to run, Xcode 27 to build.
 
