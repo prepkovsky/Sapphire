@@ -28,7 +28,7 @@ struct SapphireApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("Sapphire", systemImage: "sparkles") {
+        MenuBarExtra("Sapphire", image: .menuBarIcon) {
             #if DEBUG
             MenuBarContent(lockScreen: services.lockScreen, desktop: services.desktop, island: services.island, editor: services.editor,
                            launchAtLogin: services.launchAtLogin, nowPlaying: services.nowPlaying,
